@@ -324,3 +324,43 @@ def test_session_disasm_commands(tmp_path):
     assert Path(e["source"]).exists() and e["bins"]
     assert cmds["disasm_trace"][0](steps=3)["traced_pcs"] == 1
     assert cmds["disasm_info"][0]()["labels"] >= 1
+
+
+def test_disasm_export_confined_to_project(tmp_path):
+    from pathlib import Path
+
+    from lynxdev.session import Session
+    from lynxdev.symbols import Symbols
+    proj = tmp_path / "proj"
+    (proj / "build").mkdir(parents=True)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (proj / "link").symlink_to(outside, target_is_directory=True)
+    prog = proj / "build" / "m.lnx"
+    prog.write_bytes(b"")
+
+    class Emu:
+        program = str(prog)
+        symbols = Symbols()
+
+        def read_mem(self, a, n, space="cpu"):
+            m = bytearray(0x10000)
+            m[0x400:0x404] = bytes([0xA9, 1, 0x60, 0x60])
+            return bytes(m[a:a + n])
+
+        def addr(self, e):
+            return 0x400
+
+        def regs(self):
+            return {"PC": 0x400}
+
+    export = Session(Emu(), {}).commands()["disasm_export"][0]
+    for bad in (str(outside / "x"), str(tmp_path / "x"), str(proj / ".." / "x"), "/tmp/lynx-disasm-x",
+                str(proj / "link" / "x")):
+        with pytest.raises(ValueError, match="only inside the project"):
+            export(path=bad)
+    assert not list(outside.iterdir()) and not (tmp_path / "x.s").exists()
+    r = export()
+    assert Path(r["source"]).parent == proj / "build" and r["bytes"] > 0
+    r = export(path=str(proj / "build" / "o"))
+    assert Path(r["source"]).exists()

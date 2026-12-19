@@ -2,6 +2,7 @@
 --all projects/) and a game launches headless from the arcade's build+play
 path. Run by ./lynx selftest."""
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -63,8 +64,13 @@ check("hello has a walkthrough and a markdown link", hello["has_walkthrough"] an
 r = tc.get("/api/arcade/walkthrough/hello/md")
 check("walkthrough md route serves WALKTHROUGH.md", r.status_code == 200 and "walkthrough" in r.text.lower())
 check("walkthrough captions route", tc.get("/api/arcade/walkthrough/hello/captions").json()["captions"])
-check("gif route 404s until the GIF is generated or serves it",
-      tc.get("/api/arcade/walkthrough/hello/gif").status_code in (200, 404))
+gif = tc.get("/api/arcade/walkthrough/hello/gif")
+check("gif route: 200 with image/gif once generated, else 404",
+      (gif.status_code == 200 and gif.headers.get("content-type", "").startswith("image/gif")) or gif.status_code == 404,
+      (gif.status_code, gif.headers.get("content-type")))
+if os.environ.get("LYNX_REQUIRE_GAMES") == "1":
+    nowt = [g["name"] for g in lst["games"] if g["name"] not in PLATFORM and not g["has_walkthrough"]]
+    check("every game has a walkthrough (CI)", not nowt, nowt)
 check("no walkthrough -> 404 (md)", tc.get("/api/arcade/walkthrough/sdktest/md").status_code == 404)
 check("no walkthrough -> 404 (captions)", tc.get("/api/arcade/walkthrough/sdktest/captions").status_code == 404)
 check("no walkthrough -> 404 (POST)", tc.post("/api/arcade/walkthrough", json={"game": "sdktest"}).status_code == 404)

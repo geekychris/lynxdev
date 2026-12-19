@@ -74,18 +74,34 @@ class Debugger:
         prog = self.emu.program
         return Path(prog).resolve().parent.parent if prog else None
 
+    def _source_roots(self) -> list[Path]:
+        roots = [self._project_dir(), repo_root(), repo_root() / "sdk"]
+        return [r.resolve() for r in roots if r]
+
     def source_path(self, file: str) -> Path | None:
-        """A .dbg file name -> the real file (relative to the project dir, the repo or the SDK)."""
+        """A .dbg file name -> the real file (relative to the project dir, the repo or the SDK).
+
+        Only files that resolve (symlinks followed) inside the project dir, the repo
+        or the SDK are returned; anything else (absolute path elsewhere, '..' escape,
+        escaping symlink) is refused as if it did not exist."""
         p = Path(file)
+        roots = self._source_roots()
+
+        def ok(c: Path) -> Path | None:
+            try:
+                r = c.resolve()
+            except (OSError, RuntimeError):
+                return None
+            return r if r.is_file() and any(r.is_relative_to(b) for b in roots) else None
+
         if p.is_absolute():
-            return p if p.is_file() else None
-        for base in (self._project_dir(), repo_root(), repo_root() / "sdk"):
-            if base and (base / p).is_file():
-                return base / p
+            return ok(p)
+        for base in roots:
+            hit = ok(base / p)
+            if hit:
+                return hit
         pd = self._project_dir()
-        if pd and (pd / "src" / p.name).is_file():
-            return pd / "src" / p.name
-        return None
+        return ok(pd / "src" / p.name) if pd else None
 
     def source_lines(self, file: str) -> list[str] | None:
         if file not in self._src_cache:

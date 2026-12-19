@@ -255,3 +255,43 @@ def test_history_ring_is_bounded(dbg):
     assert len(dbg.history) == 3
     assert len(list(Path(dbg._snapdir).glob("*.lys"))) == 3
     dbg.close()
+
+
+# ---------------------------------------------------------------- source_path confinement
+
+@pytest.fixture
+def confined(tmp_path, monkeypatch):
+    repo = tmp_path / "repo"
+    (repo / "sdk" / "include").mkdir(parents=True)
+    proj = repo / "projects" / "p"
+    (proj / "src").mkdir(parents=True)
+    (proj / "build").mkdir()
+    (proj / "src" / "main.c").write_text("int main(void){}\n")
+    (repo / "sdk" / "include" / "x.h").write_text("//h\n")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "secret.c").write_text("secret\n")
+    (proj / "src" / "evil.c").symlink_to(outside / "secret.c")
+    monkeypatch.setattr("lynxdev.debugger.repo_root", lambda: repo)
+    emu = FakeEmu(proj / "build")
+    return Debugger(emu, snapshot_dir=tmp_path / "snaps"), proj, repo, outside
+
+
+def test_source_path_accepts_inside(confined):
+    d, proj, repo, _ = confined
+    assert d.source_path("src/main.c") == (proj / "src" / "main.c").resolve()
+    assert d.source_path(str(proj / "src" / "main.c")) == (proj / "src" / "main.c").resolve()
+    assert d.source_path("include/x.h") == (repo / "sdk" / "include" / "x.h").resolve()
+    assert d.source_path(str(repo / "sdk" / "include" / "x.h")) is not None
+    assert d.source_path("/elsewhere/main.c") is None
+
+
+def test_source_path_refuses_outside(confined):
+    d, proj, repo, outside = confined
+    assert d.source_path(str(outside / "secret.c")) is None
+    assert d.source_path("/etc/passwd") is None
+    assert d.source_path("../../../outside/secret.c") is None
+    assert d.source_path("src/evil.c") is None                  # symlink escaping the project
+    assert d.source_path(str(proj / "src" / "evil.c")) is None
+    with pytest.raises(DebuggerError, match="not found"):
+        d.source("/etc/passwd")

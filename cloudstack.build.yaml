@@ -1,15 +1,20 @@
 stack: python-library
 commands:
-  setup: python3 -m venv .venv && . .venv/bin/activate && pip install -q -e "tools/lynxdev[test]"
-  verify: bash scripts/ci-toolchain.sh && bash scripts/ci-sdk-build.sh && . .venv/bin/activate && python -m pytest -q tools/lynxdev/tests/unit && bash scripts/ci-emulator-tests.sh
+  setup: python3 -m venv .venv && . .venv/bin/activate && pip install -q -e "tools/lynxdev[test]" && git submodule update --init games
+  verify: bash scripts/ci-toolchain.sh && bash scripts/ci-sdk-build.sh && bash scripts/ci-games-build.sh && . .venv/bin/activate && python -m pytest -q tools/lynxdev/tests/unit && bash scripts/ci-emulator-tests.sh
 environment:
-  env: {PIP_DISABLE_PIP_VERSION_CHECK: "1", PIP_NO_CACHE_DIR: "1", LYNX_NATIVE: "1"}
+  env: {PIP_DISABLE_PIP_VERSION_CHECK: "1", PIP_NO_CACHE_DIR: "1", LYNX_NATIVE: "1", LYNX_REQUIRE_GAMES: "1"}
   capabilities: [python-3, cpp-toolchain, git-tools]
-# What runs: pinned cc65 built from source (no Docker), projects/hello and
-# projects/sdktest built natively, then the host-side pytest suite
-# (cpu6502, symbols, sprite, session protocol, built artifacts, offline doc links).
-# Then the Handy emulator is built headless (LYNXH_NO_SDL=1) and test_remote.py
-# and test_template.py run against it with the native cc65.
+# What runs: pinned cc65 built from source (no Docker), projects/hello, sdktest and
+# debugtest built natively, the games/ submodule (lynx_games) initialised and every
+# game built natively (ci-games-build.sh), then the host-side pytest suite
+# (cpu6502, symbols, sprite, session protocol, debugger/disassembler units, built
+# artifacts, offline doc links).
+# Then the Handy emulator is built headless (LYNXH_NO_SDL=1) and these run against it
+# with the native cc65, each in its own process: test_remote, test_template,
+# test_debugger (projects/debugtest), test_debugger_ui, test_disasm_roundtrip,
+# test_walkthrough (projects/ and every game: files complete, two subprocess replays
+# with identical checkpoint hashes) and test_arcade.
+# LYNX_REQUIRE_GAMES=1: an empty games/ or an unbuilt/walkthrough-less game FAILS.
 # Not run in CI: the Docker toolchain image, test_emulator.py (its guest build
-# needs Docker), test_arcade.py (needs the games/ submodule), the SDL window,
-# network link checks.
+# needs Docker), the SDL window, network link checks.
