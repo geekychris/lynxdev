@@ -1,0 +1,15 @@
+stack: python-library
+commands:
+  setup: python3 -m venv .venv && . .venv/bin/activate && pip install -q -e "tools/lynxdev[test]"
+  verify: bash scripts/ci-toolchain.sh && bash scripts/ci-sdk-build.sh && . .venv/bin/activate && python -m pytest -q tools/lynxdev/tests/unit && bash scripts/ci-emulator-tests.sh
+environment:
+  env: {PIP_DISABLE_PIP_VERSION_CHECK: "1", LYNX_NATIVE: "1"}
+  capabilities: [python-3, cpp-toolchain, git-tools]
+# What runs: pinned cc65 built from source (no Docker), projects/hello and
+# projects/sdktest built natively, then the host-side pytest suite
+# (cpu6502, symbols, sprite, built artifacts, offline doc links).
+# Then the Handy emulator is built headless (LYNXH_NO_SDL=1) and test_remote.py
+# and test_template.py run against it with the native cc65.
+# Not run in CI: the Docker toolchain image, test_emulator.py (its guest build
+# needs Docker), test_arcade.py (needs the games/ submodule), the SDL window,
+# network link checks.
