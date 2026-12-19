@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# CI: build the patched Handy headless (no SDL) and run the emulator-driven
+# tests that need only the native cc65 (not Docker). Run after ci-toolchain.sh.
+source "$(dirname "$0")/lib.sh"
+export PATH="$LYNX_ROOT/build/cc65/bin:$PATH" LYNX_NATIVE=1
+LYNXH_NO_SDL=1 "$LYNX_ROOT/scripts/build-emulator.sh" >/dev/null
+export LYNX_EMULATOR="$LYNXH_BIN"
+[ -x "$LYNX_EMULATOR" ] || die "headless emulator not built"
+for t in test_remote test_template; do
+  step "$t"
+  python "$LYNX_ROOT/tools/lynxdev/tests/$t.py"
+done
