@@ -36,6 +36,7 @@ browser ─────HTTP────> devbench ────┼──JSON line
 | debugger | `emu_break(addr, condition)`, `emu_watch(addr, length, kind)`, `emu_delete`, `emu_continue(max_frames)`, `emu_stepi`, `emu_step_over`, `emu_regs`, `emu_set_reg`, `emu_disasm`, `emu_backtrace`, `emu_symbols` |
 | memory + chips | `emu_read_mem(addr, length, space)`, `emu_write_mem(addr, hex, space)`, `emu_find_mem`, `emu_memory_map` (MAPCTL), `emu_hw` (Suzy/Mikey), `emu_palette`, `emu_scb_chain(start)` |
 | source debugger | `dbg_state`, `dbg_step(mode, unit)`, `dbg_continue`, `dbg_run_to(file, line)`, `dbg_break(file, line, function, addr, condition)`, `dbg_unbreak`, `dbg_breaks`, `dbg_watch(expr, kind)`, `dbg_eval(expr)`, `dbg_mem`, `dbg_source`, `dbg_hw`, `dbg_reverse_step`, `dbg_reverse_continue` (details: [DEBUGGER.md](DEBUGGER.md); also session commands `dbg_regs`, `dbg_stack`, `dbg_sources`, `dbg_pause` via `emu_cmd`) |
+| disassembler | `disasm_list(addr, count)`, `disasm_xrefs(addr)`, `disasm_annotate(addr, label, comment, kind, length)`, `disasm_export(path)`, `disasm_trace(steps)` (details: [DISASSEMBLER.md](DISASSEMBLER.md); session command `disasm_info` via `emu_cmd`) |
 | state | `emu_save_state(name)`, `emu_load_state(name)` |
 | anything | `emu_cmd(cmd, args)` (`emu_cmd("help")`; `emu_cmd("raw", {"line": "help"})` reaches the emulator) |
 

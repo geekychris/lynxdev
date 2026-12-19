@@ -44,3 +44,9 @@ def test_missing_and_empty(tmp_path):
     assert e.line_at(0x400) is None and e.addrs("x.c", 1) == [] and e.functions() == []
     (tmp_path / "g.dbg").write_text("garbage\nline\tid=x\n")
     assert DebugInfo.load(tmp_path / "g.dbg").files_list() == []
+
+
+def test_segments():
+    segs = DebugInfo.load(FIX).segments()
+    assert segs[0]["name"] == "CODE" and segs[0]["start"] == 0x400 and segs[0]["ooffs"] == 64
+    assert segs[1]["name"] == "BSS" and segs[1]["ooffs"] == -1

@@ -26,6 +26,7 @@ import threading
 import time
 from pathlib import Path
 
+from . import disasm as disasm_mod
 from .debugger import Debugger, DebuggerError
 from .emu import LOADABLE, Emulator, EmulatorError, project_dir, repo_root
 try:
@@ -75,6 +76,9 @@ class Session:
         self.registry: Path | None = None
         self._debugger: Debugger | None = None
         self._disasm = None
+        self._disasm_key = None
+        self._ann = None
+        self._trace: set = set()
 
     # each command: (function, help)
     def commands(self):
@@ -173,6 +177,7 @@ class Session:
                     "raw(line): a raw harness-protocol command to the patched Handy (raw('help'))"),
             "quit": (self._quit, "stop the session and the emulator"),
             **self._dbg_commands(),
+            **self._disasm_commands(),
         }
 
     @property
@@ -180,6 +185,70 @@ class Session:
         if self._debugger is None:
             self._debugger = Debugger(self.emu)
         return self._debugger
+
+    # ---- disassembler (docs/DISASSEMBLER.md)
+
+    def _ann_path(self) -> Path:
+        prog = self.emu.program
+        if not prog:
+            raise ValueError("no program loaded")
+        return Path(prog).resolve().parent.parent / "disasm.json"
+
+    def _dis(self, refresh=False) -> "disasm_mod.Disassembly":
+        key = (self.emu.program, len(self._trace))
+        if refresh or self._disasm is None or self._disasm_key != key:
+            self._ann = disasm_mod.Annotations(self._ann_path())
+            self._disasm = disasm_mod.Disassembly.from_memory(self.emu, self._ann, self._trace)
+            self._disasm_key = key
+        return self._disasm
+
+    def _disasm_commands(self):
+        def lst(addr="pc", count=200, refresh=False):
+            d = self._dis(refresh)
+            a = d.item_at(self.emu.addr(addr))
+            return {"lines": d.listing(a, int(count)), "start": a, "stats": d.stats()}
+
+        def xrefs(addr):
+            d = self._dis()
+            a = self.emu.addr(addr)
+            return {"addr": a, "label": d.name_of(a), "xrefs": d.xrefs_to(a)}
+
+        def annotate(addr, label=None, comment=None, kind=None, length=1):
+            d = self._dis()
+            a = self.emu.addr(addr)
+            self._ann.set(a, label, comment)
+            if kind:
+                self._ann.set_region(a, int(length), kind)
+            self._ann.save()
+            self._dis(refresh=True)
+            return {"addr": a, "saved": str(self._ann_path()), "labels": len(self._ann.labels),
+                    "comments": len(self._ann.comments), "regions": len(self._ann.regions)}
+
+        def export(path=None):
+            d = self._dis()
+            prog = Path(self.emu.program)
+            base = Path(self._rel(path)) if path else prog.parent / f"{prog.stem}-disasm"
+            info = d.export_ca65(base.with_suffix("") if base.suffix in (".s", ".cfg") else base)
+            return {"path": info["source"], "bytes": Path(info["source"]).stat().st_size, **info}
+
+        def trace(steps=5000):
+            self._trace |= disasm_mod.trace(self.emu, steps)
+            return {"traced_pcs": len(self._trace)}
+
+        def info():
+            d = self._dis()
+            return {**d.stats(), "annotations": str(self._ann_path()), "traced_pcs": len(self._trace)}
+        return {
+            "disasm_list": (lst, "disasm_list(addr=pc, count=200): whole-image listing with labels and code/data split"),
+            "disasm_xrefs": (xrefs, "disasm_xrefs(addr): who calls/jumps/branches/reads/writes this address"),
+            "disasm_annotate": (annotate, "disasm_annotate(addr, label?, comment?, kind?=code|bytes|string|words|auto, "
+                                          "length=1): saved to <project>/disasm.json"),
+            "disasm_export": (export, "disasm_export(path?): ca65 source + ld65 config of the whole image "
+                                      "(assembles back to the same bytes)"),
+            "disasm_trace": (trace, "disasm_trace(steps=5000): single-step and record executed addresses "
+                                    "to sharpen the code/data split (slow; moves the program)"),
+            "disasm_info": (info, "disasm_info(): image regions, byte counts, label/xref counts"),
+        }
 
     def _dbg_commands(self):
         d = lambda: self.dbg   # noqa: E731

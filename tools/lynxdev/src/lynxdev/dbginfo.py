@@ -81,7 +81,8 @@ class DebugInfo:
                 self.files[i] = f.get("name", "")
             elif kind == "seg":
                 self.segs[i] = {"name": f.get("name", ""), "start": _int(f.get("start")),
-                                "size": _int(f.get("size"))}
+                                "size": _int(f.get("size")), "type": f.get("type", ""),
+                                "oname": f.get("oname"), "ooffs": _int(f.get("ooffs"), -1)}
             elif kind == "span":
                 self.spans[i] = (_int(f.get("seg"), -1), _int(f.get("start")), _int(f.get("size")))
             elif kind == "line":
@@ -155,6 +156,10 @@ class DebugInfo:
             if a:
                 return ln, a
         return None
+
+    def segments(self) -> list[dict]:
+        """Linker segments: name, start, size, type (ro/rw/bss/zp), and where they sit in the output file."""
+        return [dict(v) for _, v in sorted(self.segs.items())]
 
     def files_list(self) -> list[str]:
         return sorted({f for f, _ in self._line_addrs})

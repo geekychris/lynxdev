@@ -616,6 +616,43 @@ def dbg_reverse_continue() -> str:
     return _j(_call("dbg_reverse_continue"))
 
 
+# ------------------------------------------------------------ disassembler (docs/DISASSEMBLER.md)
+
+
+@server.tool()
+def disasm_list(addr: str = "pc", count: int = 200, refresh: bool = False) -> str:
+    """Whole-image 65SC02 listing from the running program's RAM: labels, code/data split
+    (strings, word tables), hardware register names, comments."""
+    return _j(_call("disasm_list", addr=addr, count=count, refresh=refresh or None))
+
+
+@server.tool()
+def disasm_xrefs(addr: str) -> str:
+    """Cross-references to an address: call, jump, branch, read, write, data (word tables)."""
+    return _j(_call("disasm_xrefs", addr=addr))
+
+
+@server.tool()
+def disasm_annotate(addr: str, label: str = "", comment: str = "", kind: str = "", length: int = 1) -> str:
+    """Name/comment an address (saved in <project>/disasm.json, commit it); kind=code|bytes|string|words|auto
+    forces how `length` bytes from addr are shown."""
+    return _j(_call("disasm_annotate", addr=addr, label=label or None, comment=comment or None,
+                    kind=kind or None, length=length))
+
+
+@server.tool()
+def disasm_export(path: str = "") -> str:
+    """Export the image as ca65 source + an ld65 config (default build/<p>-disasm.s/.cfg); it
+    assembles back to the same bytes."""
+    return _j(_call("disasm_export", path=path or None))
+
+
+@server.tool()
+def disasm_trace(steps: int = 5000) -> str:
+    """Single-step `steps` instructions recording executed addresses to sharpen the code/data split."""
+    return _j(_call("disasm_trace", steps=steps))
+
+
 def main():
     server.run()
 

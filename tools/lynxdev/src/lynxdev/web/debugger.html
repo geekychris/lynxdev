@@ -94,7 +94,7 @@ pre { font:12px var(--mono); margin:0; white-space:pre-wrap; word-break:break-al
       <div class="bar" style="padding:0 0 6px"><input id="daaddr" data-testid="disasm-addr" value="pc" size="12">
         <button id="dago" data-testid="disasm-go">Go</button>
         <button id="daexport" data-testid="disasm-export">Export ca65</button>
-        <button id="dacover" data-testid="disasm-cover" title="mark code/data from a run (needs the cover-enabled emulator)">Start coverage</button></div>
+        <button id="dacover" data-testid="disasm-trace" title="single-step 5000 instructions and record executed addresses">Trace 5000</button></div>
       <div class="code" id="dalist" data-testid="disasm-list" style="max-height:620px"></div></section>
   </div>
   <div>
@@ -219,7 +219,7 @@ async function disasmSel(a) {
 $('dago').onclick = disasmGo;
 $('dasave').onclick = async () => { if (daSel == null) return; try { $('daout').textContent = JSON.stringify(await cmd('disasm_annotate', {addr: daSel, label: $('daname').value || undefined, comment: $('dacomment').value || undefined})); disasmGo(); } catch (e) {} };
 $('daexport').onclick = async () => { try { const r = await cmd('disasm_export', {}); $('daout').textContent = `wrote ${r.path} (${r.bytes} bytes)`; } catch (e) {} };
-$('dacover').onclick = async () => { try { $('daout').textContent = JSON.stringify(await cmd('disasm_cover', {action: 'start'})); } catch (e) {} };
+$('dacover').onclick = async () => { try { $('daout').textContent = JSON.stringify(await cmd("disasm_trace", {steps: 5000})); } catch (e) {} };
 
 loadFiles().then(() => refresh()).catch(() => { $('status').textContent = 'no session (start one: ./lynx serve <project>)'; });
 </script>
