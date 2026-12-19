@@ -6,10 +6,9 @@
 source "$(dirname "$0")/lib.sh"
 export PATH="$LYNX_ROOT/build/cc65/bin:$PATH" LYNX_NATIVE=1
 cd "$LYNX_ROOT"
-if ! ls games/*/Makefile >/dev/null 2>&1; then
-  step "git submodule update --init games"
-  git submodule update --init games || die "could not initialise the games/ submodule (lynx_games)"
-fi
+# Always run it so a stale checkout at the wrong commit is moved to the pinned one.
+step "git submodule update --init games"
+git submodule update --init games || die "could not initialise the games/ submodule (lynx_games)"
 ls games/*/Makefile >/dev/null 2>&1 || die "games/ has no game with a Makefile after the submodule update"
 n=0
 for mk in games/*/Makefile; do
