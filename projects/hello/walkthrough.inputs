@@ -1,0 +1,23 @@
+# hello: a 3-step tour. Replay: ./lynx walkthrough hello   (GIF + shots: --images)
+# Checkpoint hashes are recorded with ./lynx walkthrough hello --record (needs the emulator).
+caption "HELLO LYNX: the title text appears after the first frame."
+until "hello: ready" max=300
+wait 5
+checkpoint boot
+shot images/walkthrough/01-boot.png
+
+caption "The d-pad moves the green box (RIGHT held)."
+hold RIGHT
+wait 20
+release ALL
+expect "hello: move x="
+checkpoint moved
+
+caption "Holding A turns the box red and logs a line."
+hold A
+wait 6
+shot images/walkthrough/02-a-held.png
+checkpoint a_held
+expect "hello: button a"
+release ALL
+caption off

@@ -120,6 +120,7 @@ def games(include_projects: bool = False) -> list[dict]:
                         "title": meta["title"] or p.name.replace("_", " ").title(),
                         "description": meta["description"], "controls": meta["controls"],
                         "built": lnx.is_file(), "has_test": (p / "test.py").is_file(),
+                        "has_walkthrough": (p / "walkthrough.inputs").is_file(),
                         "picture": str(pic.relative_to(ROOT)) if (pic := picture(p)) else None})
     return out
 

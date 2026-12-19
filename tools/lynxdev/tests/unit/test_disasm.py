@@ -144,7 +144,7 @@ def test_region_override_forces_data():
 
 def _assemble(source: str, regions):
     """Minimal assembler for what export_ca65 writes."""
-    equ, labels, out = {}, {}, {}
+    equ, labels = {}, {}
     lines = [re.sub(r";.*$", "", ln).rstrip() for ln in source.splitlines()]
     inv = {}
     for op, (m, mode) in enumerate(cpu6502.OPCODES):
@@ -219,7 +219,6 @@ def _assemble(source: str, regions):
         return bytes([inv[(mn, "abs" if not suf else "ab" + suf)], v & 0xFF, v >> 8])
 
     def run(final):
-        pcs = {}
         seg = None
         data = {}
         pc = 0

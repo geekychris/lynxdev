@@ -38,7 +38,7 @@ def main():
         emu.load(str(LNX))
         d = Debugger(emu)
         check("debug info loaded", bool(d.info) and d.info.function("level2") is not None)
-        b = d.set_break(file="main.c", line=L2_BODY)
+        d.set_break(file="main.c", line=L2_BODY)
         r = d.cont(600)
         check("break at level2", r["reason"] == "breakpoint" and r.get("function") == "level2" and r.get("line") == L2_BODY, r)
         names = [f.get("function") for f in r["callstack"]]
@@ -55,7 +55,7 @@ def main():
         check("reverse undoes step out", rev["reason"] == "reverse" and rev["regs"]["PC"] == pc_before, rev["regs"])
 
         d.clear_break()
-        w = d.watchpoint("counter", "w")
+        d.watchpoint("counter", "w")
         r = d.cont(600)
         check("watch stops with old/new", r["reason"] == "watchpoint" and r.get("watch", {}).get("old") is not None, r.get("watch"))
         emu.delete()

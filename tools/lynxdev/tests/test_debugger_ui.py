@@ -2,7 +2,6 @@
 in-process; the REST calls the page makes are driven against a real session
 (subprocess) on projects/debugtest when it is built. A Playwright smoke test
 runs only if Playwright is installed. Run by ./lynx selftest."""
-import re
 import sys
 from pathlib import Path
 

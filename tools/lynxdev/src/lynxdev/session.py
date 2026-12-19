@@ -214,7 +214,7 @@ class Session:
             return {"addr": a, "label": d.name_of(a), "xrefs": d.xrefs_to(a)}
 
         def annotate(addr, label=None, comment=None, kind=None, length=1):
-            d = self._dis()
+            self._dis()
             a = self.emu.addr(addr)
             self._ann.set(a, label, comment)
             if kind:

@@ -37,6 +37,7 @@ browser ─────HTTP────> devbench ────┼──JSON line
 | memory + chips | `emu_read_mem(addr, length, space)`, `emu_write_mem(addr, hex, space)`, `emu_find_mem`, `emu_memory_map` (MAPCTL), `emu_hw` (Suzy/Mikey), `emu_palette`, `emu_scb_chain(start)` |
 | source debugger | `dbg_state`, `dbg_step(mode, unit)`, `dbg_continue`, `dbg_run_to(file, line)`, `dbg_break(file, line, function, addr, condition)`, `dbg_unbreak`, `dbg_breaks`, `dbg_watch(expr, kind)`, `dbg_eval(expr)`, `dbg_mem`, `dbg_source`, `dbg_hw`, `dbg_reverse_step`, `dbg_reverse_continue` (details: [DEBUGGER.md](DEBUGGER.md); also session commands `dbg_regs`, `dbg_stack`, `dbg_sources`, `dbg_pause` via `emu_cmd`) |
 | disassembler | `disasm_list(addr, count)`, `disasm_xrefs(addr)`, `disasm_annotate(addr, label, comment, kind, length)`, `disasm_export(path)`, `disasm_trace(steps)` (details: [DISASSEMBLER.md](DISASSEMBLER.md); session command `disasm_info` via `emu_cmd`) |
+| walkthroughs | `walkthrough_list`, `walkthrough_captions(game)`, `walkthrough_run(game, runs, images)` ([WALKTHROUGHS.md](WALKTHROUGHS.md)) |
 | state | `emu_save_state(name)`, `emu_load_state(name)` |
 | anything | `emu_cmd(cmd, args)` (`emu_cmd("help")`; `emu_cmd("raw", {"line": "help"})` reaches the emulator) |
 
@@ -53,6 +54,7 @@ Addresses take numbers, `$hex`, `0x..`, symbols from the `.lbl`/`.map`
 | `GET /api/projects/{name}/source?file=` | a project source file for the debugger (confined to the project dir; `sdk/...` reads the SDK) |
 | `GET /arcade` | the arcade page: every game in games/ with picture, description, controls; Build / Play in page / Play in window |
 | `GET /api/arcade` | the games (`?all=1`: also projects/): `name`, `dir`, `title`, `description`, `controls`, `built`, `picture` (URL or null), `error` (why its last build/start failed) |
+| `POST /api/arcade/walkthrough` | `{"game"}`: play the game's walkthrough.inputs live on a fresh session (`GET /api/arcade/walkthrough/{game}/captions`, `/md`, `/gif`; [WALKTHROUGHS.md](WALKTHROUGHS.md)) |
 | `GET /api/arcade/picture/{name}.png` | a game's picture (`games/<g>/images/`, else `docs/images/games/`) |
 | `POST /api/arcade/build` | `{"game"}`: build one (`{}`: every game) |
 | `POST /api/arcade/play` | `{"game", "window": false, "rebuild": false}`: build if needed, start it running in a selected session; returns `session` and `url` (`/?session=PID&play=1`, the page live with the keyboard on). Headless: the arcade's previous in-page session is stopped |

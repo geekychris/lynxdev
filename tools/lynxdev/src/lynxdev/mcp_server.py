@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import base64
 import json
+from pathlib import Path
 import subprocess
 
 from mcp.server.mcpserver import Image, MCPServer
@@ -651,6 +652,53 @@ def disasm_export(path: str = "") -> str:
 def disasm_trace(steps: int = 5000) -> str:
     """Single-step `steps` instructions recording executed addresses to sharpen the code/data split."""
     return _j(_call("disasm_trace", steps=steps))
+
+
+# ------------------------------------------------------------ walkthroughs (docs/WALKTHROUGHS.md)
+
+
+@server.tool()
+def walkthrough_list() -> str:
+    """Games/projects that have a walkthrough.inputs, with their WALKTHROUGH.md and caption count."""
+    from . import arcade, walkthrough as wt
+    out = []
+    for g in arcade.games(True):
+        d = Path(g["path"])
+        if wt.inputs_path(d).is_file():
+            out.append({"game": g["name"], "markdown": (d / "WALKTHROUGH.md").is_file(),
+                        "captions": len(wt.captions_feed(d)), "problems": wt.check_files(d)})
+    return _j(out)
+
+
+@server.tool()
+def walkthrough_captions(game: str) -> str:
+    """The walkthrough's captions with the frame each appears at."""
+    from . import walkthrough as wt
+    from .emu import project_dir
+    d = project_dir(game)
+    if d is None or not wt.inputs_path(d).is_file():
+        raise ValueError(f"{game} has no walkthrough.inputs")
+    return _j(wt.captions_feed(d))
+
+
+@server.tool()
+def walkthrough_run(game: str, runs: int = 1, images: bool = False) -> str:
+    """Replay a game's walkthrough in a fresh emulator process (own process: the session is untouched):
+    checkpoint hashes, failures, captions. runs=2 also requires identical hashes; images=True writes
+    <game>/images/walkthrough/*.png + walkthrough.gif (to commit)."""
+    import subprocess
+    import sys
+    cmd = [sys.executable, "-m", "lynxdev.cli", "walkthrough", game, "--json", "--runs", str(int(runs))]
+    if images:
+        cmd.append("--images")
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=1800)
+    lines = r.stdout.strip().splitlines()
+    if not lines:
+        raise ValueError((r.stderr or "no output")[-500:])
+    try:
+        return lines[-1] if lines[-1].startswith("{") else _j({"ok": False, "output": r.stdout[-1500:]})
+    except ValueError:
+        raise ValueError(r.stdout[-500:]) from None
 
 
 def main():

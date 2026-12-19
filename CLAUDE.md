@@ -30,6 +30,7 @@ scriptable deterministically.
 ./lynx devbench             # web UI + REST (/api) + MCP over HTTP (/mcp) on :3690
                             # /arcade: every game (arcade.games()), Build / Play in page / window;
                             # /api/arcade, /api/arcade/{build,play}, /api/arcade/picture/<g>.png
+./lynx walkthrough <game> [--runs 2] [--images] [--record]   # replay walkthrough.inputs (docs/WALKTHROUGHS.md)
 ./lynx arcade [--list|--play G|--all|--devbench]   # games menu: build + play in a window (scripts/arcade.sh)
 ```
 
@@ -41,7 +42,7 @@ scripts/lib.sh); `LYNX_NATIVE=1` builds with a cc65 on PATH instead.
 README.md (overview, install, everyday commands), docs/install.md (installer
 `scripts/install.sh`, manual per OS, troubleshooting), docs/getting-started.md
 (tutorial), docs/game-dev.md (how a game is built; Frank the Frog and Rock Blaster
-with file:line pointers), docs/sdk.md (SDK reference), docs/debugging.md, docs/DEBUGGER.md, docs/DISASSEMBLER.md,
+with file:line pointers), docs/sdk.md (SDK reference), docs/debugging.md, docs/DEBUGGER.md, docs/DISASSEMBLER.md, docs/WALKTHROUGHS.md,
 docs/lynx-gotchas.md, docs/emulator-harness.md (Python API), docs/mcp.md (MCP +
 REST), docs/resources.md (external Lynx/cc65/65SC02 links; `scripts/check_links.py`
 checks every doc link), emulator/README.md (raw protocol), sdk/README.md (versions).

@@ -209,3 +209,5 @@ kept"): keep the original's rules and units (Rock Blaster's world is the
 Amiga's 320 pixels wide, shown at half size), redo the screen for 160x102,
 replace per-pixel drawing with sprites, and write a test that plays it.
 Then measure the frame rate and move what's slow into tables or asm.
+
+Every game can ship a walkthrough (written guide, captioned input script, replay test, "Watch walkthrough" button in DevBench): see [WALKTHROUGHS.md](WALKTHROUGHS.md).

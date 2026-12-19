@@ -156,6 +156,8 @@ number = play, i<number> = info/controls, r = rescan, q = quit >
 | `./lynx arcade --list` | the list, no menu (`--json` for scripts) |
 | `./lynx arcade --all` | also the platform's projects (hello, sdktest) |
 | `./lynx arcade --play rock_blaster` | straight into one game |
+| `./lynx walkthrough <game>` | replay the game's captioned walkthrough (`--images` writes shots + GIF; [docs/WALKTHROUGHS.md](docs/WALKTHROUGHS.md)); DevBench `/arcade` has **Watch walkthrough** |
+| DevBench `/debugger` | source-level debugger (step, breakpoints, watches, call stack, Suzy/Mikey, reverse step) and disassembly: [docs/DEBUGGER.md](docs/DEBUGGER.md), [docs/DISASSEMBLER.md](docs/DISASSEMBLER.md) |
 | `./lynx arcade --devbench` | also run DevBench: the game's session shows in the web UI |
 
 **Window keys:** arrows = d-pad, Z or Left Alt = A (outer button), X /

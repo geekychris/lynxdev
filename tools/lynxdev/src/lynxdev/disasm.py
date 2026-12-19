@@ -281,7 +281,7 @@ class Disassembly:
 
     def _collect_xrefs_and_labels(self):
         self.xrefs = {}
-        for a, n in sorted(self.code.items()):
+        for a in sorted(self.code):
             d = self.decode(a)
             if d is None:
                 continue
@@ -311,7 +311,6 @@ class Disassembly:
         names.update(self.ann.labels)
         self._symnames = dict(names)
         self.labels = {a: n for a, n in names.items() if self._in[a]}
-        used = set(names.values())
         self.zp_names = {a: n for a, n in names.items() if a < 0x100}
         # words tables are detected in _layout; generated names come after, in _finish_labels
 
@@ -320,7 +319,6 @@ class Disassembly:
 
     def _layout(self):
         """Walk the image in order: code items, then data items (strings, word tables, bytes)."""
-        starts = sorted(set(self.labels) | {t for t in self.xrefs if self._in[t]})
         items: list[dict] = []
         word_targets: dict[int, int] = {}
         for a, b in self.regions:
@@ -375,7 +373,6 @@ class Disassembly:
         return self._splits
 
     def _classify_data(self, a: int, b: int) -> list[dict]:
-        forced = self.forced.get(a)
         out: list[dict] = []
         p = a
         mem = self.mem
