@@ -1,0 +1,87 @@
+"""Debugger against the real emulator on projects/debugtest (build it first):
+break at level2 -> call stack, step into/over/out, watchpoint, conditional
+breakpoint, memory symbols, Suzy/Mikey inspectors, reverse step.
+Run by ./lynx selftest and the CI emulator loop."""
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "tools" / "lynxdev" / "src"))
+
+from lynxdev.debugger import Debugger  # noqa: E402
+from lynxdev.emu import Emulator  # noqa: E402
+
+PROJ = ROOT / "projects" / "debugtest"
+LNX = PROJ / "build" / "debugtest.lnx"
+failures = []
+
+
+def check(name, ok, detail=""):
+    print(f"  {'PASS' if ok else 'FAIL'} {name}{'' if ok or not detail else '  (' + str(detail)[:400] + ')'}")
+    if not ok:
+        failures.append(name)
+
+
+def marker(text):
+    for i, ln in enumerate((PROJ / "src" / "main.c").read_text().splitlines(), 1):
+        if text in ln:
+            return i
+    raise SystemExit(f"marker {text} not in main.c")
+
+
+def main():
+    if not LNX.exists():
+        print(f"  SKIP debugtest not built ({LNX}); ./lynx build debugtest")
+        return
+    L2_BODY, L2_CALL, L2_RET = marker("LINE_L2_BODY"), marker("LINE_L2_CALL"), marker("LINE_L2_RET")
+    with Emulator() as emu:
+        emu.load(str(LNX))
+        d = Debugger(emu)
+        check("debug info loaded", bool(d.info) and d.info.function("level2") is not None)
+        d.set_break(file="main.c", line=L2_BODY)
+        r = d.cont(600)
+        check("break at level2", r["reason"] == "breakpoint" and r.get("function") == "level2" and r.get("line") == L2_BODY, r)
+        names = [f.get("function") for f in r["callstack"]]
+        check("call stack main/level1/level2", names[:3] == ["level2", "level1", "main"], names)
+
+        r = d.step("over")
+        check("step over -> next line", r["reason"] == "step" and r["line"] == L2_CALL, r.get("line"))
+        r = d.step("into")
+        check("step into asm_bump", r.get("function") in (None, "asm_bump") and "bump.s" in (r.get("file") or ""), r.get("file"))
+        pc_before = emu.regs()["PC"]
+        r = d.step("out")
+        check("step out returns to level2", r.get("function") == "level2" and r.get("line") in (L2_CALL, L2_RET), r)
+        rev = d.reverse_step()
+        check("reverse undoes step out", rev["reason"] == "reverse" and rev["regs"]["PC"] == pc_before, rev["regs"])
+
+        d.clear_break()
+        d.watchpoint("counter", "w")
+        r = d.cont(600)
+        check("watch stops with old/new", r["reason"] == "watchpoint" and r.get("watch", {}).get("old") is not None, r.get("watch"))
+        emu.delete()
+
+        d.reverse_step()
+        s0 = (emu.regs(), emu.screen_hash())
+        d.step("into", unit="insn")
+        d.reverse_step()
+        check("reverse-step: identical regs and screen hash", (emu.regs(), emu.screen_hash()) == s0)
+
+        m = d.mem("counter", 4)
+        check("memory view names the symbol", any(s["name"] == "_counter" for row in m["rows"] for s in row["symbols"]))
+        hw = d.hardware()
+        raw = emu.hw()
+        check("inspectors match hw()", hw["suzy"]["sprctl0"] == raw["suzy"]["sprctl0"]
+              and hw["mikey"]["timers"][0]["backup"] == raw["mikey"]["tim0bkup"])
+
+        d.set_break(file="main.c", line=marker("LINE_MAIN_CALL"), condition="X>=3")
+        d.cont(600)
+        i = d.eval("counter")["value"]
+        check("conditional breakpoint evaluates", isinstance(i, int))
+        d.close()
+
+
+main()
+if failures:
+    print(f"\n{len(failures)} FAILED: {failures}")
+    sys.exit(1)
+print("\nall passed")

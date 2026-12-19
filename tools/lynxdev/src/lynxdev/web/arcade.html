@@ -82,7 +82,9 @@ function card(g) {
       <details><summary>Controls</summary><ul class="controls"></ul></details>
       <div class="err"></div>
       <div class="row"><button class="primary inpage">Play in page</button>
-      <button class="win">Play in window</button><button class="build">Build</button></div>
+      <button class="win">Play in window</button><button class="build">Build</button>
+      <button class="walk" data-testid="watch-walkthrough" hidden>Watch walkthrough</button>
+      <a class="walkmd" hidden target="_blank">Walkthrough.md</a></div>
     </div>`;
   if (g.picture) {
     const img = document.createElement('img');
@@ -102,6 +104,12 @@ function card(g) {
   el.querySelector('.inpage').onclick = e => play(g, false, e.target);
   el.querySelector('.win').onclick = e => play(g, true, e.target);
   el.querySelector('.build').onclick = e => build(g, e.target);
+  if (g.has_walkthrough) {
+    const w = el.querySelector('.walk');
+    w.hidden = false;
+    w.onclick = e => watch(g, e.target);
+  }
+  if (g.walkthrough_md) { const a = el.querySelector('.walkmd'); a.hidden = false; a.href = g.walkthrough_md; }
   return el;
 }
 
@@ -112,6 +120,16 @@ async function play(g, window, btn) {
     const r = await api('/api/arcade/play', {game: g.name, window});
     if (window) { msg(`${g.title} is running in a window (session ${r.session.pid}); Esc closes it`); await load(); }
     else location.href = r.url;
+  } catch (ex) { msg(`${g.title}: ${ex.message}`, true); await load(true); }
+  btn.disabled = false;
+}
+
+async function watch(g, btn) {
+  btn.disabled = true;
+  msg(`${g.built ? 'starting' : 'building + starting'} the ${g.title} walkthrough…`);
+  try {
+    const r = await api('/api/arcade/walkthrough', {game: g.name});
+    location.href = r.url + '&walkthrough=' + encodeURIComponent(g.name);
   } catch (ex) { msg(`${g.title}: ${ex.message}`, true); await load(true); }
   btn.disabled = false;
 }

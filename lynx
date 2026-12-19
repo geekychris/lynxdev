@@ -17,6 +17,7 @@
 #   ./lynx sessions              running sessions
 #   ./lynx symbols <project> [regex]
 #   ./lynx sprite in.png|in.txt -o <dir>/src/x.c [--frames 8x8]  Suzy sprite data
+#   ./lynx walkthrough <project> [--runs 2] [--images] [--gif out.gif] [--record] [--json]   replay the game's walkthrough.inputs
 #   ./lynx arcade [--list] [--play GAME] [--all] [--devbench]  menu of the games: build + play in a window
 #   ./lynx devbench [--port 3690] [--open]                  web UI + REST + MCP over HTTP
 #   ./lynx clean <project>
@@ -68,7 +69,7 @@ case "$cmd" in
            need_lynxdev; exec "$LYNXDEV" "$cmd" "$@" ;;
   replay)  need_lynxdev; need_emu; exec "$LYNXDEV" replay "$@" ;;
   arcade)  need_lynxdev; need_emu; exec "$LYNXDEV" arcade "$@" ;;
-  run|serve|log|shot|symbols|video|record)
+  run|serve|log|shot|symbols|video|record|walkthrough)
            need_lynxdev; need_emu
            if [ $# -ge 1 ] && d="$(pdir "$1")"; then
              # rebuild projects so you always run what you just edited

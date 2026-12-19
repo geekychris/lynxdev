@@ -193,6 +193,48 @@ def cmd_record(a) -> int:
     return 0
 
 
+def cmd_walkthrough(a) -> int:
+    from . import walkthrough as wt
+    from .emu import project_dir
+    d = project_dir(a.program)
+    if d is None:
+        print(f"FAIL: no project {a.program!r}")
+        return 1
+    if a.check_files:
+        problems = wt.check_files(d)
+        for pr in problems:
+            print(f"  FAIL {pr}")
+        print(f"{'FAIL' if problems else 'PASS'}: walkthrough files of {a.program}")
+        return 1 if problems else 0
+    try:
+        results = [wt.run_project(a.program, images=a.images and i == 0, gif=a.gif if i == 0 else None)
+                   for i in range(max(1, a.runs))]
+    except (wt.WalkthroughError, FileNotFoundError, EmulatorError) as ex:
+        print(f"FAIL: {ex}")
+        return 1
+    hashes = [[c["md5"] for c in r["checkpoints"]] for r in results]
+    same = all(h == hashes[0] for h in hashes)
+    ok = same and all(r["ok"] for r in results)
+    if a.record and ok:
+        n = wt.record_checkpoints(wt.inputs_path(d), results[0])
+        print(f"recorded {n} checkpoint hash(es) in {wt.inputs_path(d)}")
+    if a.json:
+        print(json.dumps({"ok": ok, "identical": same, "runs": len(results), "result": results[0]}))
+        return 0 if ok else 1
+    for i, r in enumerate(results, 1):
+        for c in r["checkpoints"]:
+            print(f"  {'PASS' if c['ok'] else 'FAIL'} run {i} checkpoint {c['name']} frame {c['frame']} {c['md5'][:8]}")
+        for f in r["failures"]:
+            print(f"  FAIL run {i} {f}")
+    if len(results) > 1:
+        print(f"  {'PASS' if same else 'FAIL'} {len(results)} replays give identical checkpoint hashes")
+    if results[0].get("gif"):
+        print(f"  gif: {results[0]['gif']['path']} ({results[0]['gif']['frames']} frames)")
+    print(f"{'PASS' if ok else 'FAIL'}: walkthrough of {a.program}, {results[0]['frames']} frames, "
+          f"{len(results[0]['captions'])} captions")
+    return 0 if ok else 1
+
+
 def cmd_replay(a) -> int:
     rec = json.loads(Path(a.file).read_text())
     if rec.get("version") == 2:
@@ -353,6 +395,15 @@ def main(argv=None) -> int:
     p.add_argument("-o", "--output", help="screenshot at the end")
     p.add_argument("--runs", type=int, default=1, help="replay N times and require identical hash sequences")
 
+    p = sub.add_parser("walkthrough", help="replay a game's walkthrough.inputs (captions, shots, checkpoints, GIF)")
+    p.add_argument("program", help="project or game name")
+    p.add_argument("--runs", type=int, default=1, help="replay N times; checkpoint hashes must be identical")
+    p.add_argument("--images", action="store_true", help="write shots + walkthrough.gif into <project>/images/walkthrough/")
+    p.add_argument("--gif", help="write the captioned GIF here")
+    p.add_argument("--record", action="store_true", help="write the checkpoint hashes (md5=) into walkthrough.inputs")
+    p.add_argument("--json", action="store_true", help="print the result as one JSON object")
+    p.add_argument("--check-files", action="store_true", help="only check WALKTHROUGH.md / the script (no emulator)")
+
     p = sub.add_parser("record")
     p.add_argument("program")
     p.add_argument("-o", "--output", default="recording.json")
@@ -404,7 +455,7 @@ def main(argv=None) -> int:
         devbench(a.port, a.host, a.open)
         return 0
     return {"test": cmd_test, "log": cmd_log, "shot": cmd_shot, "ctl": cmd_ctl,
-            "video": cmd_video, "replay": cmd_replay, "record": cmd_record,
+            "video": cmd_video, "replay": cmd_replay, "walkthrough": cmd_walkthrough, "record": cmd_record,
             "sessions": cmd_sessions, "symbols": cmd_symbols, "sprite": cmd_sprite}[a.cmd](a)
 
 

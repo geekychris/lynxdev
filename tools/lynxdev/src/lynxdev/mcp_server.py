@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import base64
 import json
+from pathlib import Path
 import subprocess
 
 from mcp.server.mcpserver import Image, MCPServer
@@ -523,6 +524,181 @@ def emu_cmd(cmd: str, args: dict | None = None) -> str:
     if isinstance(res, dict) and "png_b64" in res:
         res = {k: v for k, v in res.items() if k != "png_b64"}
     return _j(res)
+
+
+# ------------------------------------------------------------ source-level debugger (docs/DEBUGGER.md)
+
+
+@server.tool()
+def dbg_state() -> str:
+    """Debugger state: registers, source file/line/text, function, best-effort call stack, last stop."""
+    return _j(_call("dbg_state"))
+
+
+@server.tool()
+def dbg_step(mode: str = "into", unit: str = "line") -> str:
+    """Source-level step. mode: into | over | out; unit: line | insn. Takes a snapshot first (dbg_reverse_step undoes it)."""
+    return _j(_call("dbg_step", mode=mode, unit=unit))
+
+
+@server.tool()
+def dbg_continue(max_frames: int = 500) -> str:
+    """Run to the next breakpoint/watchpoint (a snapshot is taken first)."""
+    return _j(_call("dbg_continue", max_frames=max_frames))
+
+
+@server.tool()
+def dbg_run_to(file: str = "", line: int = 0, addr: str = "", max_frames: int = 500) -> str:
+    """Run to cursor: file + line (from the .dbg), or addr/symbol."""
+    return _j(_call("dbg_run_to", file=file or None, line=line or None, addr=addr or None,
+                    max_frames=max_frames))
+
+
+@server.tool()
+def dbg_break(file: str = "", line: int = 0, function: str = "", addr: str = "", condition: str = "") -> str:
+    """Breakpoint at file:line, a function or an address, optionally conditional
+    (condition syntax of emu_break: 'A=5 AND X>2')."""
+    return _j(_call("dbg_break", file=file or None, line=line or None, function=function or None,
+                    addr=addr or None, condition=condition or None))
+
+
+@server.tool()
+def dbg_unbreak(id: int = -1) -> str:
+    """Remove a debugger breakpoint by id (no id: all)."""
+    return _j(_call("dbg_unbreak", id=None if id < 0 else id))
+
+
+@server.tool()
+def dbg_breaks() -> str:
+    """Debugger breakpoints (with hit counts) and watchpoints."""
+    return _j(_call("dbg_breaks"))
+
+
+@server.tool()
+def dbg_watch(expr: str = "", kind: str = "", remove: int = -1) -> str:
+    """With kind (r|w|rw): a hardware watchpoint on the expression (stop reports old/new values).
+    Without: add a watch expression (and list); no expr: evaluate them; remove=id deletes one."""
+    return _j(_call("dbg_watch", expr=expr or None, kind=kind or None, remove=None if remove < 0 else remove))
+
+
+@server.tool()
+def dbg_eval(expr: str) -> str:
+    """Evaluate: global/local name, name[i], *ptr, $addr, symbol+off; suffix :u8 :s16 :hex :str :chr :bytes*N."""
+    return _j(_call("dbg_eval", expr=expr))
+
+
+@server.tool()
+def dbg_mem(addr: str = "pc", length: int = 128, space: str = "cpu") -> str:
+    """Memory rows (hex, ASCII, symbols at each address). space=ram reads under Suzy/Mikey/ROM."""
+    return _j(_call("dbg_mem", addr=addr, length=length, space=space))
+
+
+@server.tool()
+def dbg_source(file: str, around: int = 0, context: int = 12) -> str:
+    """Source lines of a file named in the .dbg (C or asm) with the code addresses and breakpoints per line."""
+    return _j(_call("dbg_source", file=file, around=around or None, context=context))
+
+
+@server.tool()
+def dbg_hw(chip: str = "all") -> str:
+    """Decoded Suzy (sprite engine, SCB chain, math) and Mikey (8 timers, 4 audio channels, interrupts) state."""
+    return _j(_call("dbg_hw", chip=chip))
+
+
+@server.tool()
+def dbg_reverse_step() -> str:
+    """Undo the last debugger step/continue by restoring the snapshot taken before it (deterministic)."""
+    return _j(_call("dbg_reverse_step"))
+
+
+@server.tool()
+def dbg_reverse_continue() -> str:
+    """Go back to the latest snapshot taken at a breakpoint (else the oldest)."""
+    return _j(_call("dbg_reverse_continue"))
+
+
+# ------------------------------------------------------------ disassembler (docs/DISASSEMBLER.md)
+
+
+@server.tool()
+def disasm_list(addr: str = "pc", count: int = 200, refresh: bool = False) -> str:
+    """Whole-image 65SC02 listing from the running program's RAM: labels, code/data split
+    (strings, word tables), hardware register names, comments."""
+    return _j(_call("disasm_list", addr=addr, count=count, refresh=refresh or None))
+
+
+@server.tool()
+def disasm_xrefs(addr: str) -> str:
+    """Cross-references to an address: call, jump, branch, read, write, data (word tables)."""
+    return _j(_call("disasm_xrefs", addr=addr))
+
+
+@server.tool()
+def disasm_annotate(addr: str, label: str = "", comment: str = "", kind: str = "", length: int = 1) -> str:
+    """Name/comment an address (saved in <project>/disasm.json, commit it); kind=code|bytes|string|words|auto
+    forces how `length` bytes from addr are shown."""
+    return _j(_call("disasm_annotate", addr=addr, label=label or None, comment=comment or None,
+                    kind=kind or None, length=length))
+
+
+@server.tool()
+def disasm_export(path: str = "") -> str:
+    """Export the image as ca65 source + an ld65 config (default build/<p>-disasm.s/.cfg); it
+    assembles back to the same bytes."""
+    return _j(_call("disasm_export", path=path or None))
+
+
+@server.tool()
+def disasm_trace(steps: int = 5000) -> str:
+    """Single-step `steps` instructions recording executed addresses to sharpen the code/data split."""
+    return _j(_call("disasm_trace", steps=steps))
+
+
+# ------------------------------------------------------------ walkthroughs (docs/WALKTHROUGHS.md)
+
+
+@server.tool()
+def walkthrough_list() -> str:
+    """Games/projects that have a walkthrough.inputs, with their WALKTHROUGH.md and caption count."""
+    from . import arcade, walkthrough as wt
+    out = []
+    for g in arcade.games(True):
+        d = Path(g["path"])
+        if wt.inputs_path(d).is_file():
+            out.append({"game": g["name"], "markdown": (d / "WALKTHROUGH.md").is_file(),
+                        "captions": len(wt.captions_feed(d)), "problems": wt.check_files(d)})
+    return _j(out)
+
+
+@server.tool()
+def walkthrough_captions(game: str) -> str:
+    """The walkthrough's captions with the frame each appears at."""
+    from . import walkthrough as wt
+    from .emu import project_dir
+    d = project_dir(game)
+    if d is None or not wt.inputs_path(d).is_file():
+        raise ValueError(f"{game} has no walkthrough.inputs")
+    return _j(wt.captions_feed(d))
+
+
+@server.tool()
+def walkthrough_run(game: str, runs: int = 1, images: bool = False) -> str:
+    """Replay a game's walkthrough in a fresh emulator process (own process: the session is untouched):
+    checkpoint hashes, failures, captions. runs=2 also requires identical hashes; images=True writes
+    <game>/images/walkthrough/*.png + walkthrough.gif (to commit)."""
+    import subprocess
+    import sys
+    cmd = [sys.executable, "-m", "lynxdev.cli", "walkthrough", game, "--json", "--runs", str(int(runs))]
+    if images:
+        cmd.append("--images")
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=1800)
+    lines = r.stdout.strip().splitlines()
+    if not lines:
+        raise ValueError((r.stderr or "no output")[-500:])
+    try:
+        return lines[-1] if lines[-1].startswith("{") else _j({"ok": False, "output": r.stdout[-1500:]})
+    except ValueError:
+        raise ValueError(r.stdout[-500:]) from None
 
 
 def main():

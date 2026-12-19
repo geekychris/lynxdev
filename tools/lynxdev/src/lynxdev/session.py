@@ -26,6 +26,8 @@ import threading
 import time
 from pathlib import Path
 
+from . import disasm as disasm_mod
+from .debugger import Debugger, DebuggerError
 from .emu import LOADABLE, Emulator, EmulatorError, project_dir, repo_root
 try:
     from .emu import ProtocolError as ZrcpError   # the emulator link's error
@@ -72,6 +74,11 @@ class Session:
         self.lock = threading.RLock()
         self.quit = threading.Event()
         self.registry: Path | None = None
+        self._debugger: Debugger | None = None
+        self._disasm = None
+        self._disasm_key = None
+        self._ann = None
+        self._trace: set = set()
 
     # each command: (function, help)
     def commands(self):
@@ -169,6 +176,120 @@ class Session:
             "raw": (lambda line, timeout=30: {"output": e.raw(line, timeout)},
                     "raw(line): a raw harness-protocol command to the patched Handy (raw('help'))"),
             "quit": (self._quit, "stop the session and the emulator"),
+            **self._dbg_commands(),
+            **self._disasm_commands(),
+        }
+
+    @property
+    def dbg(self) -> Debugger:
+        if self._debugger is None:
+            self._debugger = Debugger(self.emu)
+        return self._debugger
+
+    # ---- disassembler (docs/DISASSEMBLER.md)
+
+    def _ann_path(self) -> Path:
+        prog = self.emu.program
+        if not prog:
+            raise ValueError("no program loaded")
+        return Path(prog).resolve().parent.parent / "disasm.json"
+
+    def _dis(self, refresh=False) -> "disasm_mod.Disassembly":
+        key = (self.emu.program, len(self._trace))
+        if refresh or self._disasm is None or self._disasm_key != key:
+            self._ann = disasm_mod.Annotations(self._ann_path())
+            self._disasm = disasm_mod.Disassembly.from_memory(self.emu, self._ann, self._trace)
+            self._disasm_key = key
+        return self._disasm
+
+    def _disasm_commands(self):
+        def lst(addr="pc", count=200, refresh=False):
+            d = self._dis(refresh)
+            a = d.item_at(self.emu.addr(addr))
+            return {"lines": d.listing(a, int(count)), "start": a, "stats": d.stats()}
+
+        def xrefs(addr):
+            d = self._dis()
+            a = self.emu.addr(addr)
+            return {"addr": a, "label": d.name_of(a), "xrefs": d.xrefs_to(a)}
+
+        def annotate(addr, label=None, comment=None, kind=None, length=1):
+            self._dis()
+            a = self.emu.addr(addr)
+            self._ann.set(a, label, comment)
+            if kind:
+                self._ann.set_region(a, int(length), kind)
+            self._ann.save()
+            self._dis(refresh=True)
+            return {"addr": a, "saved": str(self._ann_path()), "labels": len(self._ann.labels),
+                    "comments": len(self._ann.comments), "regions": len(self._ann.regions)}
+
+        def export(path=None):
+            d = self._dis()
+            prog = Path(self.emu.program)
+            base = Path(self._rel(path)) if path else prog.parent / f"{prog.stem}-disasm"
+            info = d.export_ca65(base.with_suffix("") if base.suffix in (".s", ".cfg") else base)
+            return {"path": info["source"], "bytes": Path(info["source"]).stat().st_size, **info}
+
+        def trace(steps=5000):
+            self._trace |= disasm_mod.trace(self.emu, steps)
+            return {"traced_pcs": len(self._trace)}
+
+        def info():
+            d = self._dis()
+            return {**d.stats(), "annotations": str(self._ann_path()), "traced_pcs": len(self._trace)}
+        return {
+            "disasm_list": (lst, "disasm_list(addr=pc, count=200): whole-image listing with labels and code/data split"),
+            "disasm_xrefs": (xrefs, "disasm_xrefs(addr): who calls/jumps/branches/reads/writes this address"),
+            "disasm_annotate": (annotate, "disasm_annotate(addr, label?, comment?, kind?=code|bytes|string|words|auto, "
+                                          "length=1): saved to <project>/disasm.json"),
+            "disasm_export": (export, "disasm_export(path?): ca65 source + ld65 config of the whole image "
+                                      "(assembles back to the same bytes)"),
+            "disasm_trace": (trace, "disasm_trace(steps=5000): single-step and record executed addresses "
+                                    "to sharpen the code/data split (slow; moves the program)"),
+            "disasm_info": (info, "disasm_info(): image regions, byte counts, label/xref counts"),
+        }
+
+    def _dbg_commands(self):
+        d = lambda: self.dbg   # noqa: E731
+        return {
+            "dbg_state": (lambda: d().state(),
+                          "dbg_state(): registers, source line, function, call stack, last stop"),
+            "dbg_sources": (lambda: d().sources(), "dbg_sources(): source files and functions from the .dbg"),
+            "dbg_source": (lambda file, around=None, context=12, start=1, count=0:
+                           d().source(file, around, context, start, count),
+                           "dbg_source(file, around?, context=12): source lines with addresses and breakpoints"),
+            "dbg_step": (lambda mode="into", unit="line": d().step(mode, unit),
+                         "dbg_step(mode=into|over|out, unit=line|insn): source-level step"),
+            "dbg_continue": (lambda max_frames=500: d().cont(max_frames),
+                             "dbg_continue(max_frames=500): run to the next breakpoint/watchpoint"),
+            "dbg_run_to": (lambda file=None, line=None, addr=None, max_frames=500:
+                           d().run_to(file, line, addr, max_frames),
+                           "dbg_run_to(file, line | addr): run to cursor"),
+            "dbg_pause": (lambda: d().pause(), "dbg_pause(): stop free-running"),
+            "dbg_break": (lambda file=None, line=None, addr=None, function=None, condition=None:
+                          d().set_break(file, line, addr, function, condition),
+                          "dbg_break(file+line | function | addr, condition?): breakpoint"),
+            "dbg_unbreak": (lambda id=None: d().clear_break(id), "dbg_unbreak(id?): remove (all)"),
+            "dbg_breaks": (lambda: d().breaks(), "dbg_breaks(): source breakpoints and watchpoints"),
+            "dbg_watch": (lambda expr=None, kind=None, remove=None:
+                          d().watchpoint(expr, kind) if kind else
+                          d().remove_watch_expr(remove) if remove is not None else
+                          d().add_watch_expr(expr) if expr else d().evaluate_watches(),
+                          "dbg_watch(expr, kind=r|w|rw): watchpoint; without kind: add a watch expression; "
+                          "no args: evaluate them; remove=id"),
+            "dbg_eval": (lambda expr: d().eval(expr),
+                         "dbg_eval(expr): name, name[i], *ptr, $addr with :u8 :s16 :hex :str :bytes*N"),
+            "dbg_mem": (lambda addr="pc", length=128, space="cpu", width=16: d().mem(addr, length, space, width),
+                        "dbg_mem(addr, length=128, space=cpu|ram): rows with symbols"),
+            "dbg_regs": (lambda: d().registers(), "dbg_regs(): registers with flag bits and source line"),
+            "dbg_stack": (lambda words=16: d().stack(words), "dbg_stack(words=16): hardware stack + call stack"),
+            "dbg_hw": (lambda chip="all": d().hardware(chip),
+                       "dbg_hw(chip=all|suzy|mikey|mem): decoded Suzy/Mikey inspectors"),
+            "dbg_reverse_step": (lambda: d().reverse_step(),
+                                 "dbg_reverse_step(): undo the last step/continue (snapshot restore)"),
+            "dbg_reverse_continue": (lambda: d().reverse_continue(),
+                                     "dbg_reverse_continue(): back to the last breakpoint snapshot"),
         }
 
     def _rel(self, p) -> str:
@@ -249,7 +370,7 @@ class _Handler(socketserver.StreamRequestHandler):
             try:
                 res = sess.call(req.get("cmd", ""), req.get("args") or {})
                 self._send({"id": rid, "ok": True, "result": res})
-            except (EmulatorError, ZrcpError, ValueError, TypeError, KeyError, FileNotFoundError) as ex:
+            except (EmulatorError, ZrcpError, DebuggerError, ValueError, TypeError, KeyError, FileNotFoundError) as ex:
                 self._send({"id": rid, "ok": False, "error": f"{type(ex).__name__}: {ex}"})
             if sess.quit.is_set():
                 return

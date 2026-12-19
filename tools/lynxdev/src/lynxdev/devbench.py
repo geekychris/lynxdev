@@ -9,10 +9,14 @@
     /api/projects                            projects (projects/ and games/) and their build output
     /api/projects/{name}/build   POST        build (cc65 in Docker)
     /api/projects/{name}/test    POST        ./lynx test <name>
+    /debugger                                source-level debugger page (docs/DEBUGGER.md)
+    /api/projects/{name}/source?file=        a project source file (confined to the project)
     /arcade                                  the arcade page: every game in games/ with its picture,
                                              description, controls, Build / Play in page / Play in window
     /api/arcade                              the games (?all=1: also projects/), built or not, last error
     /api/arcade/picture/{name}.png           a game's picture (games/<g>/images/, docs/images/games/)
+    /api/arcade/walkthrough      POST        {"game"}: play its walkthrough.inputs live on a fresh session
+    /api/arcade/walkthrough/{g}/captions | md | gif
     /api/arcade/build            POST        {"game"}: build one game ({} = every game)
     /api/arcade/play             POST        {"game", "window": false}: build if needed, start a running
                                              session ({"url"}: the DevBench page showing it)
@@ -54,6 +58,7 @@ class Bench:
         self.locks: dict[int, threading.Lock] = {}
         self.selected: int | None = None
         self.arcade_pid: int | None = None      # the headless session the arcade page started last
+        self.walks: dict[str, dict] = {}         # game -> state of its running walkthrough
         self.arcade_errors: dict[str, str] = {}  # game -> why its last build/play failed
 
     def pid_for(self, pid: int | None) -> int:
@@ -133,6 +138,37 @@ async def call(pid, cmd: str, args: dict):
 
 async def index(request: Request):
     return FileResponse(WEB / "index.html")
+
+
+async def debugger_page(request: Request):
+    return FileResponse(WEB / "debugger.html")
+
+
+def _confined(root: Path, rel: str) -> Path | None:
+    """root/rel if it stays inside root (no .., no absolute paths, no symlink escapes)."""
+    if not rel or rel.startswith(("/", "\\")) or ".." in Path(rel.replace("\\", "/")).parts or "\0" in rel:
+        return None
+    p = (root / rel).resolve()
+    try:
+        p.relative_to(root.resolve())
+    except ValueError:
+        return None
+    return p if p.is_file() else None
+
+
+async def project_source(request: Request):
+    """GET /api/projects/{name}/source?file=src/main.c : a project's source file (debugger source view).
+    Only files inside the project directory (or the SDK, for sdk/... paths)."""
+    d = project_dir(request.path_params["name"])
+    if d is None:
+        return err("no such project", 404)
+    rel = request.query_params.get("file", "")
+    p = _confined(d, rel)
+    if p is None and rel.startswith("sdk/"):
+        p = _confined(ROOT / "sdk", rel[4:])
+    if p is None:
+        return err("file not found (paths are relative to the project, no ..)", 404)
+    return ok({"file": rel, "path": str(p), "lines": p.read_text(errors="replace").splitlines()})
 
 
 async def health(request: Request):
@@ -245,6 +281,9 @@ async def arcade_page(request: Request):
 
 def _arcade_entry(g: dict) -> dict:
     out = {k: g[k] for k in ("name", "dir", "title", "description", "controls", "built", "has_test")}
+    out["has_walkthrough"] = g.get("has_walkthrough", False)
+    out["walkthrough_md"] = (f"/api/arcade/walkthrough/{g['name']}/md"
+                             if (Path(g["path"]) / "WALKTHROUGH.md").is_file() else None)
     out["picture"] = f"/api/arcade/picture/{g['name']}.png" if g["picture"] else None
     out["error"] = bench.arcade_errors.get(g["name"])
     return out
@@ -348,13 +387,119 @@ async def arcade_play(request: Request):
                "url": f"/?session={pid}&play=1"})
 
 
+class _BenchClient:
+    """SessionClient-like (call(cmd, **kw)) on a DevBench session, for walkthrough.RemoteEmu."""
+
+    def __init__(self, pid: int):
+        self.pid = pid
+
+    def call(self, cmd: str, **kw):
+        return bench.call(self.pid, cmd, kw)
+
+
+def _play_walkthrough(game: str, d: Path, pid: int, state: dict):
+    import time
+
+    from . import walkthrough as wt
+    try:
+        steps = wt.parse_file(wt.inputs_path(d))
+
+        def caption(rec):
+            state["caption"] = rec["text"]
+            state["captions_shown"].append(rec)
+        pl = wt.Player(wt.RemoteEmu(_BenchClient(pid)), d, every=2, on_caption=caption,
+                       pace=lambda k: time.sleep(k / 60.0))
+        state["result"] = pl.play(steps)
+    except Exception as ex:                       # the page shows it
+        state["error"] = f"{type(ex).__name__}: {ex}"
+    finally:
+        state["done"] = True
+
+
+async def arcade_walkthrough(request: Request):
+    """POST {"game"}: build if needed, start a fresh session paused, and play the game's
+    walkthrough.inputs on it in real time (captions at /api/arcade/walkthrough/{game}/captions)."""
+    from . import arcade, walkthrough as wt
+    try:
+        a = await args_of(request)
+    except (ValueError, json.JSONDecodeError) as ex:
+        return err(str(ex), 400)
+    g = await run_in_threadpool(arcade.find, a.get("game") or "")
+    if g is None:
+        return err(f"no game {a.get('game')!r} (GET /api/arcade)", 404)
+    d = Path(g["path"])
+    if not wt.inputs_path(d).is_file():
+        return err(f"{g['name']} has no walkthrough.inputs", 404)
+    try:
+        wt.parse_file(wt.inputs_path(d))
+    except wt.WalkthroughError as ex:
+        return err(str(ex), 400)
+    if not g["built"]:
+        b = await run_in_threadpool(_build_game, g)
+        if not b["ok"]:
+            return err(bench.arcade_errors[g["name"]], 500)
+    lnx = d / "build" / f"{g['name']}.lnx"
+
+    def spawn():
+        c = SessionClient.spawn(str(lnx), window=False, mode="paused")
+        with bench.lock:
+            bench.clients[c.info["pid"]] = c
+            bench.locks[c.info["pid"]] = threading.Lock()
+            bench.selected = c.info["pid"]
+        return c
+
+    try:
+        c = await run_in_threadpool(spawn)
+    except ProtocolError as ex:
+        return err(f"didn't start: {ex}", 500)
+    pid = c.info["pid"]
+    state = {"game": g["name"], "pid": pid, "caption": "", "captions_shown": [], "done": False}
+    bench.walks[g["name"]] = state
+    threading.Thread(target=_play_walkthrough, args=(g["name"], d, pid, state), daemon=True).start()
+    return ok({"game": g["name"], "session": c.info, "url": f"/?session={pid}&play=1",
+               "captions": wt.captions_feed(d)})
+
+
+def _walk_dir(name: str) -> Path | None:
+    from . import arcade
+    g = arcade.find(name)
+    return Path(g["path"]) if g else None
+
+
+async def arcade_walkthrough_captions(request: Request):
+    from . import walkthrough as wt
+    name = request.path_params["name"]
+    d = await run_in_threadpool(_walk_dir, name)
+    if d is None or not wt.inputs_path(d).is_file():
+        return err(f"{name} has no walkthrough", 404)
+    st = bench.walks.get(name) or {}
+    return ok({"game": name, "captions": wt.captions_feed(d), "current": st.get("caption", ""),
+               "playing": bool(st) and not st.get("done"), "done": st.get("done", False),
+               "error": st.get("error"), "ok": (st.get("result") or {}).get("ok")})
+
+
+async def arcade_walkthrough_file(request: Request):
+    name, kind = request.path_params["name"], request.path_params["kind"]
+    d = await run_in_threadpool(_walk_dir, name)
+    f = None if d is None else {"md": d / "WALKTHROUGH.md",
+                                "gif": d / "images" / "walkthrough" / "walkthrough.gif"}.get(kind)
+    if f is None or not f.is_file():
+        return err(f"no walkthrough {kind} for {name}", 404)
+    return FileResponse(f, media_type="text/markdown; charset=utf-8" if kind == "md" else "image/gif")
+
+
 ROUTES = [
     Route("/", index),
+    Route("/api/arcade/walkthrough", arcade_walkthrough, methods=["POST"]),
+    Route("/api/arcade/walkthrough/{name}/captions", arcade_walkthrough_captions),
+    Route("/api/arcade/walkthrough/{name}/{kind:str}", arcade_walkthrough_file),
     Route("/arcade", arcade_page),
     Route("/api/arcade", arcade_list),
     Route("/api/arcade/picture/{name}.png", arcade_picture),
     Route("/api/arcade/build", arcade_build, methods=["POST"]),
     Route("/api/arcade/play", arcade_play, methods=["POST"]),
+    Route("/debugger", debugger_page),
+    Route("/api/projects/{name}/source", project_source),
     Route("/api/health", health),
     Route("/api/commands", commands),
     Route("/api/projects", projects),

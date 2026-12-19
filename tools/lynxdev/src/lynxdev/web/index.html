@@ -50,6 +50,7 @@ pre { font-family: var(--mono); font-size: 12px; background: var(--bg); border: 
 <body>
 <header>
   <h1><span></span>Lynx DevBench</h1>
+  <a href="/debugger" id="debugger" title="source-level debugger and disassembly">Debugger</a>
   <a href="/arcade" id="arcade" title="every game in games/: picture, controls, Build / Play">Arcade</a>
   <select id="sessions" title="session"></select>
   <select id="projects" title="project"></select>
@@ -298,6 +299,24 @@ guard(async () => {
     $("screen").scrollIntoView({block: "nearest"});
   }
 });
+</script>
+<div id="walkcap" data-testid="walkthrough-caption" style="display:none;position:fixed;left:0;right:0;bottom:0;padding:10px 16px;background:rgba(0,0,0,.82);color:#fff;font:16px system-ui,sans-serif;text-align:center;z-index:50"></div>
+<script>
+// /?walkthrough=<game> (the arcade's "Watch walkthrough"): show the walkthrough's current caption
+(function () {
+  const g = new URLSearchParams(location.search).get('walkthrough');
+  if (!g) return;
+  const el = document.getElementById('walkcap');
+  async function poll() {
+    try {
+      const r = await (await fetch('/api/arcade/walkthrough/' + encodeURIComponent(g) + '/captions')).json();
+      el.style.display = r.current || r.error ? 'block' : 'none';
+      el.textContent = r.error ? 'walkthrough failed: ' + r.error : r.current;
+      if (r.playing) setTimeout(poll, 400); else if (r.done && r.ok) { el.style.display = 'block'; el.textContent = 'walkthrough finished'; }
+    } catch (e) { setTimeout(poll, 1500); }
+  }
+  poll();
+})();
 </script>
 </body>
 </html>

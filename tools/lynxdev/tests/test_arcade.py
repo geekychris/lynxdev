@@ -21,20 +21,21 @@ r = subprocess.run([LYNX, "arcade", "--list", "--json", "--all"], capture_output
 check("arcade --list --json runs", r.returncode == 0, r.stderr)
 data = json.loads(r.stdout) if r.returncode == 0 else {"games": []}
 names = {g["name"] for g in data["games"]}
-expected = {p.parent.name for p in (ROOT / "games").glob("*/Makefile")} | {"hello", "sdktest"}
+PLATFORM = {"hello", "sdktest", "debugtest"}
+expected = {p.parent.name for p in (ROOT / "games").glob("*/Makefile")} | PLATFORM
 check("lists every game in games/ and projects/", names == expected, f"{sorted(names)} vs {sorted(expected)}")
 check("every entry has a title and a description", all(g["title"] and g["description"] for g in data["games"]),
       [g["name"] for g in data["games"] if not (g["title"] and g["description"])])
-check("submodule flag matches games/", data.get("submodule") == bool(expected - {"hello", "sdktest"}))
+check("submodule flag matches games/", data.get("submodule") == bool(expected - PLATFORM))
 
 r = subprocess.run([LYNX, "arcade", "--list"], capture_output=True, text=True)
 lines = [ln for ln in r.stdout.splitlines() if ln.strip()[:1].isdigit()]
-check("arcade --list (games only) prints one numbered line per game", len(lines) == len(expected) - 2,
+check("arcade --list (games only) prints one numbered line per game", len(lines) == len(expected) - len(PLATFORM),
       r.stdout)
-if len(expected) == 2:
+if len(expected) == len(PLATFORM):
     check("arcade --list says when games/ isn't checked out", "isn't checked out" in r.stdout, r.stdout)
 
-target = sorted(expected - {"hello", "sdktest"})[:1] or ["hello"]
+target = sorted(expected - PLATFORM)[:1] or ["hello"]
 shot = ROOT / "build" / "arcade-test.png"
 r = subprocess.run([LYNX, "arcade", "--play", target[0], "--headless", "--frames", "240", "-o", str(shot)],
                    capture_output=True, text=True, timeout=600)
@@ -44,5 +45,29 @@ check(f"arcade --play {target[0]} --headless builds and runs it", r.returncode =
 check("the game drew something and logged", res.get("colors", 0) >= 2 and res.get("log_lines", 0) >= 1, res)
 r = subprocess.run([LYNX, "arcade", "--play", "no_such_game"], capture_output=True, text=True)
 check("unknown game is an error", r.returncode != 0)
+
+# walkthrough additions: entries gain keys, old keys unchanged; routes 404 without a walkthrough
+sys.path.insert(0, str(ROOT / "tools" / "lynxdev" / "src"))
+from starlette.applications import Starlette  # noqa: E402
+from starlette.testclient import TestClient  # noqa: E402
+
+from lynxdev import devbench  # noqa: E402
+
+tc = TestClient(Starlette(routes=devbench.ROUTES))
+lst = tc.get("/api/arcade", params={"all": 1}).json()
+old_keys = {"name", "dir", "title", "description", "controls", "built", "has_test", "picture", "error"}
+check("arcade entries keep their old keys", all(old_keys <= set(g) for g in lst["games"]))
+check("arcade entries gain walkthrough keys", all({"has_walkthrough", "walkthrough_md"} <= set(g) for g in lst["games"]))
+hello = next(g for g in lst["games"] if g["name"] == "hello")
+check("hello has a walkthrough and a markdown link", hello["has_walkthrough"] and hello["walkthrough_md"])
+r = tc.get("/api/arcade/walkthrough/hello/md")
+check("walkthrough md route serves WALKTHROUGH.md", r.status_code == 200 and "walkthrough" in r.text.lower())
+check("walkthrough captions route", tc.get("/api/arcade/walkthrough/hello/captions").json()["captions"])
+check("gif route 404s until the GIF is generated or serves it",
+      tc.get("/api/arcade/walkthrough/hello/gif").status_code in (200, 404))
+check("no walkthrough -> 404 (md)", tc.get("/api/arcade/walkthrough/sdktest/md").status_code == 404)
+check("no walkthrough -> 404 (captions)", tc.get("/api/arcade/walkthrough/sdktest/captions").status_code == 404)
+check("no walkthrough -> 404 (POST)", tc.post("/api/arcade/walkthrough", json={"game": "sdktest"}).status_code == 404)
+check("unknown game -> 404 (POST)", tc.post("/api/arcade/walkthrough", json={"game": "nope_nope"}).status_code == 404)
 print(f"{'FAIL' if failures else 'PASS'}: arcade")
 sys.exit(1 if failures else 0)
