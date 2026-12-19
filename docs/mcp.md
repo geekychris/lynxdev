@@ -35,6 +35,7 @@ browser ─────HTTP────> devbench ────┼──JSON line
 | replay | `emu_record_input(action, path, from_reset)`, `emu_replay(path)`, `emu_input_log`, `emu_checkpoint`, `emu_save_replay` |
 | debugger | `emu_break(addr, condition)`, `emu_watch(addr, length, kind)`, `emu_delete`, `emu_continue(max_frames)`, `emu_stepi`, `emu_step_over`, `emu_regs`, `emu_set_reg`, `emu_disasm`, `emu_backtrace`, `emu_symbols` |
 | memory + chips | `emu_read_mem(addr, length, space)`, `emu_write_mem(addr, hex, space)`, `emu_find_mem`, `emu_memory_map` (MAPCTL), `emu_hw` (Suzy/Mikey), `emu_palette`, `emu_scb_chain(start)` |
+| source debugger | `dbg_state`, `dbg_step(mode, unit)`, `dbg_continue`, `dbg_run_to(file, line)`, `dbg_break(file, line, function, addr, condition)`, `dbg_unbreak`, `dbg_breaks`, `dbg_watch(expr, kind)`, `dbg_eval(expr)`, `dbg_mem`, `dbg_source`, `dbg_hw`, `dbg_reverse_step`, `dbg_reverse_continue` (details: [DEBUGGER.md](DEBUGGER.md); also session commands `dbg_regs`, `dbg_stack`, `dbg_sources`, `dbg_pause` via `emu_cmd`) |
 | state | `emu_save_state(name)`, `emu_load_state(name)` |
 | anything | `emu_cmd(cmd, args)` (`emu_cmd("help")`; `emu_cmd("raw", {"line": "help"})` reaches the emulator) |
 
@@ -47,6 +48,8 @@ Addresses take numbers, `$hex`, `0x..`, symbols from the `.lbl`/`.map`
 | | |
 |---|---|
 | `GET /` | the web UI: screen, run controls, pad, log, registers, disassembly, memory, Suzy/Mikey registers, palette, sprite chain, console |
+| `GET /debugger` | the source-level debugger + disassembly page ([DEBUGGER.md](DEBUGGER.md)) |
+| `GET /api/projects/{name}/source?file=` | a project source file for the debugger (confined to the project dir; `sdk/...` reads the SDK) |
 | `GET /arcade` | the arcade page: every game in games/ with picture, description, controls; Build / Play in page / Play in window |
 | `GET /api/arcade` | the games (`?all=1`: also projects/): `name`, `dir`, `title`, `description`, `controls`, `built`, `picture` (URL or null), `error` (why its last build/start failed) |
 | `GET /api/arcade/picture/{name}.png` | a game's picture (`games/<g>/images/`, else `docs/images/games/`) |

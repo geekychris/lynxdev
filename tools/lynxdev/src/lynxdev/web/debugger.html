@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lynx DevBench - Debugger</title>
+<style>
+:root { --bg:#f3f2ee; --panel:#fff; --ink:#1c1c1a; --muted:#6a6a64; --line:#d8d7cf; --accent:#e0662a;
+        --accent2:#2a62d8; --hit:#fff3c4; --mono:ui-monospace,SFMono-Regular,Menlo,monospace; }
+@media (prefers-color-scheme: dark) { :root { --bg:#141413; --panel:#1e1e1c; --ink:#ecebe5; --muted:#9a9991;
+        --line:#34332f; --accent:#ff8a4c; --accent2:#6aa0ff; --hit:#4a4320; } }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.4 system-ui,sans-serif; }
+header { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:8px 16px; border-bottom:1px solid var(--line); background:var(--panel); }
+header h1 { font-size:16px; margin:0 12px 0 0; } header a { color:var(--accent2); }
+.tabs button.on { background:var(--accent2); color:#fff; border-color:var(--accent2); }
+button,input,select { font:inherit; padding:4px 8px; border:1px solid var(--line); border-radius:5px; background:var(--bg); color:var(--ink); }
+button { cursor:pointer; } button:hover { border-color:var(--accent2); }
+.bar { display:flex; flex-wrap:wrap; gap:6px; align-items:center; padding:8px 16px; }
+main { display:grid; grid-template-columns:minmax(0,1.6fr) minmax(0,1fr); gap:12px; padding:0 16px 16px; }
+@media (max-width:1000px) { main { grid-template-columns:minmax(0,1fr); } }
+section { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px; min-width:0; margin-bottom:12px; }
+section h2 { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:0 0 6px; }
+.code { font:12px/1.5 var(--mono); max-height:420px; overflow:auto; border:1px solid var(--line); border-radius:5px; background:var(--bg); }
+.code div { display:flex; white-space:pre; cursor:pointer; } .code div:hover { background:var(--hit); }
+.code .n { width:52px; text-align:right; padding-right:8px; color:var(--muted); flex:none; user-select:none; }
+.code .bp { width:16px; flex:none; color:#d22; text-align:center; }
+.code .cur { background:var(--hit); font-weight:600; }
+.code .lab { color:var(--accent2); font-weight:600; } .code .cm { color:var(--muted); }
+table { border-collapse:collapse; font:12px var(--mono); width:100%; } td,th { padding:1px 6px; text-align:left; border-bottom:1px solid var(--line); }
+pre { font:12px var(--mono); margin:0; white-space:pre-wrap; word-break:break-all; max-height:260px; overflow:auto; }
+.status { font:12px var(--mono); color:var(--muted); } .err { color:#d22; }
+.hide { display:none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Lynx DevBench &middot; Debugger</h1>
+  <a href="/">Screen</a> <a href="/arcade">Arcade</a>
+  <span class="tabs">
+    <button data-testid="tab-debugger" id="tab-debugger" class="on">Debugger</button>
+    <button data-testid="tab-disasm" id="tab-disasm">Disassembly</button>
+  </span>
+  <span class="status" data-testid="dbg-status" id="status">no session</span>
+</header>
+
+<div class="bar" data-testid="dbg-toolbar">
+  <button data-testid="dbg-run" id="run" title="continue to the next breakpoint">Run</button>
+  <button data-testid="dbg-pause" id="pause">Pause</button>
+  <button data-testid="dbg-step-into" id="into">Step into</button>
+  <button data-testid="dbg-step-over" id="over">Step over</button>
+  <button data-testid="dbg-step-out" id="out">Step out</button>
+  <button data-testid="dbg-run-to" id="runto" title="run to the selected source line">Run to cursor</button>
+  <button data-testid="dbg-reverse" id="reverse" title="restore the snapshot taken before the last step">Reverse step</button>
+  <label><input type="checkbox" id="insn" data-testid="dbg-insn"> instruction</label>
+</div>
+
+<main id="view-debugger">
+  <div>
+    <section><h2>Source <span id="srcname" data-testid="dbg-srcname"></span></h2>
+      <div class="row"><select id="srcfile" data-testid="dbg-srcfile"></select></div>
+      <div class="code" id="source" data-testid="dbg-source"></div></section>
+    <section><h2>Memory</h2>
+      <div class="bar" style="padding:0 0 6px"><input id="memaddr" data-testid="dbg-mem-addr" value="pc" size="12">
+        <input id="memlen" value="128" size="5"><button id="memgo" data-testid="dbg-mem-go">View</button>
+        <select id="memspace"><option>cpu</option><option>ram</option></select></div>
+      <pre id="mem" data-testid="dbg-mem"></pre></section>
+    <section><h2>Hardware</h2>
+      <div class="bar" style="padding:0 0 6px"><select id="chip" data-testid="dbg-chip"><option>suzy</option><option>mikey</option><option>mem</option></select>
+        <button id="hwgo" data-testid="dbg-hw-go">Refresh</button></div>
+      <pre id="hw" data-testid="dbg-hw"></pre></section>
+  </div>
+  <div>
+    <section><h2>Registers</h2><pre id="regs" data-testid="dbg-regs"></pre></section>
+    <section><h2>Call stack</h2><table id="callstack" data-testid="dbg-callstack"></table></section>
+    <section><h2>Watches</h2>
+      <div class="bar" style="padding:0 0 6px"><input id="watchexpr" data-testid="dbg-watch-input" placeholder="counter, table[2], x:s16" size="22">
+        <button id="watchadd" data-testid="dbg-watch-add">Add</button>
+        <select id="watchkind"><option>w</option><option>r</option><option>rw</option></select>
+        <button id="watchpt" data-testid="dbg-watchpoint" title="stop when the memory is accessed">Watchpoint</button></div>
+      <table id="watches" data-testid="dbg-watches"></table></section>
+    <section><h2>Breakpoints</h2>
+      <div class="bar" style="padding:0 0 6px"><input id="bploc" data-testid="dbg-bp-input" placeholder="main.c:12 | func | $addr" size="18">
+        <input id="bpcond" data-testid="dbg-bp-cond" placeholder="condition (A=5)" size="14">
+        <button id="bpadd" data-testid="dbg-bp-add">Add</button></div>
+      <table id="breaks" data-testid="dbg-breaks"></table></section>
+    <section><h2>Output</h2><pre id="out-log" data-testid="dbg-output"></pre></section>
+  </div>
+</main>
+
+<main id="view-disasm" class="hide">
+  <div>
+    <section><h2>Disassembly</h2>
+      <div class="bar" style="padding:0 0 6px"><input id="daaddr" data-testid="disasm-addr" value="pc" size="12">
+        <button id="dago" data-testid="disasm-go">Go</button>
+        <button id="daexport" data-testid="disasm-export">Export ca65</button>
+        <button id="dacover" data-testid="disasm-cover" title="mark code/data from a run (needs the cover-enabled emulator)">Start coverage</button></div>
+      <div class="code" id="dalist" data-testid="disasm-list" style="max-height:620px"></div></section>
+  </div>
+  <div>
+    <section><h2>Cross-references</h2><pre id="daxrefs" data-testid="disasm-xrefs">click a line</pre></section>
+    <section><h2>Annotation</h2>
+      <div class="bar" style="padding:0 0 6px"><input id="daname" data-testid="disasm-label" placeholder="label" size="16">
+        <input id="dacomment" data-testid="disasm-comment" placeholder="comment" size="22">
+        <button id="dasave" data-testid="disasm-save">Save</button></div>
+      <pre id="daout" data-testid="disasm-output"></pre></section>
+  </div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const q = new URLSearchParams(location.search);
+const base = q.get('session') ? `/api/sessions/${q.get('session')}/cmd/` : '/api/cmd/';
+let cur = {file: null, line: null, pc: null}, sel = {file: null, line: null};
+
+async function cmd(name, args) {
+  const r = await fetch(base + name, {method: 'POST', body: JSON.stringify(args || {})});
+  const j = await r.json();
+  if (!r.ok) { $('out-log').innerHTML = '<span class="err"></span>'; $('out-log').firstChild.textContent = j.error || r.status; throw new Error(j.error || r.status); }
+  return j;
+}
+const hex = (v, n = 4) => '$' + (v >>> 0).toString(16).toUpperCase().padStart(n, '0');
+const esc = s => String(s).replace(/[&<>]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[c]));
+
+function showState(st) {
+  if (!st || !st.regs) return;
+  const r = st.regs;
+  $('regs').textContent = `A=${hex(r.A, 2)} X=${hex(r.X, 2)} Y=${hex(r.Y, 2)} S=${hex(r.S, 2)} P=${hex(r.P, 2)} [${r.FLAGS}]\nPC=${hex(r.PC)} ${st.symbol || ''}`;
+  $('status').textContent = `${st.reason || (st.stop && st.stop.why) || 'stopped'} @ ${hex(r.PC)} ${st.function || ''} ${st.file ? st.file + ':' + st.line : ''}`;
+  $('callstack').innerHTML = (st.callstack || []).map(f => `<tr><td>#${f.index}</td><td>${esc(f.function || f.symbol || '?')}</td><td>${f.file ? esc(f.file) + ':' + f.line : ''}</td><td>${hex(f.pc)}</td></tr>`).join('');
+  cur = {file: st.file || null, line: st.line || null, pc: r.PC};
+  if (st.watch) $('out-log').textContent = `watch hit: ${hex(st.watch.addr)} ${st.watch.old} -> ${st.watch.new} (${st.watch.access})`;
+  if (st.file) loadSource(st.file, st.line); else markCurrent();
+}
+
+async function loadFiles() {
+  try {
+    const s = await cmd('dbg_sources');
+    $('srcfile').innerHTML = s.files.map(f => `<option>${esc(f.file)}</option>`).join('');
+  } catch (e) {}
+}
+async function loadSource(file, line) {
+  if (sel.file !== file) {
+    const s = await cmd('dbg_source', {file});
+    sel.file = file; $('srcfile').value = file; $('srcname').textContent = file;
+    $('source').innerHTML = s.lines.map(l => `<div data-line="${l.line}" data-testid="src-line-${l.line}"><span class="bp">${l.break ? '●' : ''}</span><span class="n">${l.line}</span><span>${esc(l.text)}</span></div>`).join('');
+    $('source').onclick = ev => { const d = ev.target.closest('div'); if (!d) return; sel.line = +d.dataset.line; toggleMark(); };
+  }
+  markCurrent();
+}
+function toggleMark() { document.querySelectorAll('#source .sel').forEach(e => e.classList.remove('sel')); const e = document.querySelector(`#source [data-line="${sel.line}"]`); if (e) { e.style.outline = '1px solid var(--accent2)'; } }
+function markCurrent() {
+  document.querySelectorAll('#source .cur').forEach(e => e.classList.remove('cur'));
+  if (cur.line && sel.file === cur.file) {
+    const e = document.querySelector(`#source [data-line="${cur.line}"]`);
+    if (e) { e.classList.add('cur'); e.scrollIntoView({block: 'center'}); }
+  }
+}
+async function refreshBreaks() {
+  const b = await cmd('dbg_breaks');
+  $('breaks').innerHTML = b.breakpoints.map(x => `<tr><td>#${x.id}</td><td>${esc(x.file ? x.file + ':' + x.line : x.symbol || '')}</td><td>${hex(x.addrs[0])}</td><td>${esc(x.condition || '')}</td><td>hits ${x.hits}</td><td><button data-del="${x.id}">x</button></td></tr>`).join('')
+    + b.watchpoints.map(w => `<tr><td>wp</td><td>${esc(w.desc)}</td><td>${hex(w.addr)}</td><td>${w.kind}</td><td>hits ${w.hits}</td><td></td></tr>`).join('');
+  $('breaks').querySelectorAll('[data-del]').forEach(bt => bt.onclick = async () => { await cmd('dbg_unbreak', {id: +bt.dataset.del}); refreshBreaks(); });
+  if (sel.file) { const f = sel.file; sel.file = null; loadSource(f, cur.line); }
+}
+async function refreshWatches() {
+  const w = await cmd('dbg_watch');
+  $('watches').innerHTML = w.watches.map(x => `<tr><td>${esc(x.expr)}</td><td>${x.error ? '<span class="err">' + esc(x.error) + '</span>' : esc(x.value)}</td><td>${x.addr != null ? hex(x.addr) : ''}</td><td><button data-rm="${x.id}">x</button></td></tr>`).join('');
+  $('watches').querySelectorAll('[data-rm]').forEach(bt => bt.onclick = async () => { await cmd('dbg_watch', {remove: +bt.dataset.rm}); refreshWatches(); });
+}
+async function refreshMem() {
+  const m = await cmd('dbg_mem', {addr: $('memaddr').value, length: +$('memlen').value || 128, space: $('memspace').value});
+  $('mem').textContent = m.rows.map(r => `${hex(r.addr)}  ${r.hex.padEnd(47)}  ${r.ascii}${r.symbols.length ? '  ; ' + r.symbols.map(s => s.name).join(' ') : ''}`).join('\n');
+}
+async function refreshHw() { $('hw').textContent = JSON.stringify((await cmd('dbg_hw', {chip: $('chip').value}))[$('chip').value], null, 1); }
+async function refresh(st) {
+  showState(st || await cmd('dbg_state'));
+  await Promise.all([refreshWatches(), refreshMem(), refreshHw(), refreshBreaks()]).catch(() => {});
+}
+const act = (id, fn) => $(id).onclick = async () => { try { await refresh(await fn()); } catch (e) {} };
+act('run', () => cmd('dbg_continue'));
+act('pause', () => cmd('dbg_pause'));
+act('into', () => cmd('dbg_step', {mode: 'into', unit: $('insn').checked ? 'insn' : 'line'}));
+act('over', () => cmd('dbg_step', {mode: 'over', unit: $('insn').checked ? 'insn' : 'line'}));
+act('out', () => cmd('dbg_step', {mode: 'out'}));
+act('reverse', () => cmd('dbg_reverse_step'));
+act('runto', () => { const f = sel.file || cur.file, l = sel.line || cur.line; return cmd('dbg_run_to', {file: f, line: l}); });
+$('srcfile').onchange = () => { sel.file = null; loadSource($('srcfile').value); };
+$('memgo').onclick = refreshMem; $('hwgo').onclick = refreshHw; $('chip').onchange = refreshHw;
+$('watchadd').onclick = async () => { try { await cmd('dbg_watch', {expr: $('watchexpr').value}); refreshWatches(); } catch (e) {} };
+$('watchpt').onclick = async () => { try { await cmd('dbg_watch', {expr: $('watchexpr').value, kind: $('watchkind').value}); refreshBreaks(); } catch (e) {} };
+$('bpadd').onclick = async () => {
+  const loc = $('bploc').value.trim(), cond = $('bpcond').value.trim() || undefined, m = loc.match(/^(.+):(\d+)$/);
+  try { await cmd('dbg_break', m ? {file: m[1], line: +m[2], condition: cond} : loc.startsWith('$') ? {addr: loc, condition: cond} : {function: loc, condition: cond}); refreshBreaks(); } catch (e) {}
+};
+
+// Disassembly tab
+$('tab-debugger').onclick = () => tab('debugger'); $('tab-disasm').onclick = () => tab('disasm');
+function tab(t) {
+  $('view-debugger').classList.toggle('hide', t !== 'debugger'); $('view-disasm').classList.toggle('hide', t !== 'disasm');
+  $('tab-debugger').classList.toggle('on', t === 'debugger'); $('tab-disasm').classList.toggle('on', t === 'disasm');
+  if (t === 'disasm') disasmGo();
+}
+let daSel = null;
+async function disasmGo() {
+  try {
+    const d = await cmd('disasm_list', {addr: $('daaddr').value, count: 200});
+    $('dalist').innerHTML = d.lines.map(l => l.kind === 'label'
+      ? `<div data-addr="${l.addr}"><span class="n"></span><span class="lab">${esc(l.text)}</span></div>`
+      : `<div data-addr="${l.addr}" data-testid="disasm-line-${l.addr.toString(16)}"><span class="n">${hex(l.addr)}</span><span>${esc(l.bytes.padEnd(10))}${esc(l.text)}</span><span class="cm">${l.comment ? '  ; ' + esc(l.comment) : ''}</span></div>`).join('');
+    $('dalist').querySelectorAll('[data-addr]').forEach(e => e.onclick = () => disasmSel(+e.dataset.addr));
+  } catch (e) {}
+}
+async function disasmSel(a) {
+  daSel = a;
+  const x = await cmd('disasm_xrefs', {addr: a});
+  $('daxrefs').textContent = `${hex(a)}\n` + (x.xrefs.length ? x.xrefs.map(r => `${hex(r.from)} ${r.kind}`).join('\n') : 'no references');
+}
+$('dago').onclick = disasmGo;
+$('dasave').onclick = async () => { if (daSel == null) return; try { $('daout').textContent = JSON.stringify(await cmd('disasm_annotate', {addr: daSel, label: $('daname').value || undefined, comment: $('dacomment').value || undefined})); disasmGo(); } catch (e) {} };
+$('daexport').onclick = async () => { try { const r = await cmd('disasm_export', {}); $('daout').textContent = `wrote ${r.path} (${r.bytes} bytes)`; } catch (e) {} };
+$('dacover').onclick = async () => { try { $('daout').textContent = JSON.stringify(await cmd('disasm_cover', {action: 'start'})); } catch (e) {} };
+
+loadFiles().then(() => refresh()).catch(() => { $('status').textContent = 'no session (start one: ./lynx serve <project>)'; });
+</script>
+</body>
+</html>

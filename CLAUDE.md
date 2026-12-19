@@ -41,7 +41,7 @@ scripts/lib.sh); `LYNX_NATIVE=1` builds with a cc65 on PATH instead.
 README.md (overview, install, everyday commands), docs/install.md (installer
 `scripts/install.sh`, manual per OS, troubleshooting), docs/getting-started.md
 (tutorial), docs/game-dev.md (how a game is built; Frank the Frog and Rock Blaster
-with file:line pointers), docs/sdk.md (SDK reference), docs/debugging.md,
+with file:line pointers), docs/sdk.md (SDK reference), docs/debugging.md, docs/DEBUGGER.md,
 docs/lynx-gotchas.md, docs/emulator-harness.md (Python API), docs/mcp.md (MCP +
 REST), docs/resources.md (external Lynx/cc65/65SC02 links; `scripts/check_links.py`
 checks every doc link), emulator/README.md (raw protocol), sdk/README.md (versions).
@@ -103,6 +103,7 @@ Debugging: `emu_break("main")` (C names: `main` or `_main`), `emu_continue(max_f
 (decode the sprite chain), `emu_memory_map` (MAPCTL), `emu_read_mem(addr, space="ram")`
 (RAM under Suzy/Mikey/ROM), `emu_run_until_signal` (lynx_done=1/lynx_fail=2/lynx_signal),
 `emu_run_to_addr`. `emu_cmd("help")` lists every session command.
+Source-level debugger (`dbg_state`, `dbg_step`, `dbg_break(file, line)`, `dbg_watch`, `dbg_reverse_step`...; DevBench `/debugger`): docs/DEBUGGER.md.
 Details: docs/mcp.md, docs/emulator-harness.md, emulator/README.md (raw protocol).
 
 - Frames are display refreshes: 60 Hz by default (gfx_init), 50 or 75 with

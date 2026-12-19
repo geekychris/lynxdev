@@ -26,6 +26,7 @@ import threading
 import time
 from pathlib import Path
 
+from .debugger import Debugger, DebuggerError
 from .emu import LOADABLE, Emulator, EmulatorError, project_dir, repo_root
 try:
     from .emu import ProtocolError as ZrcpError   # the emulator link's error
@@ -72,6 +73,8 @@ class Session:
         self.lock = threading.RLock()
         self.quit = threading.Event()
         self.registry: Path | None = None
+        self._debugger: Debugger | None = None
+        self._disasm = None
 
     # each command: (function, help)
     def commands(self):
@@ -169,6 +172,55 @@ class Session:
             "raw": (lambda line, timeout=30: {"output": e.raw(line, timeout)},
                     "raw(line): a raw harness-protocol command to the patched Handy (raw('help'))"),
             "quit": (self._quit, "stop the session and the emulator"),
+            **self._dbg_commands(),
+        }
+
+    @property
+    def dbg(self) -> Debugger:
+        if self._debugger is None:
+            self._debugger = Debugger(self.emu)
+        return self._debugger
+
+    def _dbg_commands(self):
+        d = lambda: self.dbg   # noqa: E731
+        return {
+            "dbg_state": (lambda: d().state(),
+                          "dbg_state(): registers, source line, function, call stack, last stop"),
+            "dbg_sources": (lambda: d().sources(), "dbg_sources(): source files and functions from the .dbg"),
+            "dbg_source": (lambda file, around=None, context=12, start=1, count=0:
+                           d().source(file, around, context, start, count),
+                           "dbg_source(file, around?, context=12): source lines with addresses and breakpoints"),
+            "dbg_step": (lambda mode="into", unit="line": d().step(mode, unit),
+                         "dbg_step(mode=into|over|out, unit=line|insn): source-level step"),
+            "dbg_continue": (lambda max_frames=500: d().cont(max_frames),
+                             "dbg_continue(max_frames=500): run to the next breakpoint/watchpoint"),
+            "dbg_run_to": (lambda file=None, line=None, addr=None, max_frames=500:
+                           d().run_to(file, line, addr, max_frames),
+                           "dbg_run_to(file, line | addr): run to cursor"),
+            "dbg_pause": (lambda: d().pause(), "dbg_pause(): stop free-running"),
+            "dbg_break": (lambda file=None, line=None, addr=None, function=None, condition=None:
+                          d().set_break(file, line, addr, function, condition),
+                          "dbg_break(file+line | function | addr, condition?): breakpoint"),
+            "dbg_unbreak": (lambda id=None: d().clear_break(id), "dbg_unbreak(id?): remove (all)"),
+            "dbg_breaks": (lambda: d().breaks(), "dbg_breaks(): source breakpoints and watchpoints"),
+            "dbg_watch": (lambda expr=None, kind=None, remove=None:
+                          d().watchpoint(expr, kind) if kind else
+                          d().remove_watch_expr(remove) if remove is not None else
+                          d().add_watch_expr(expr) if expr else d().evaluate_watches(),
+                          "dbg_watch(expr, kind=r|w|rw): watchpoint; without kind: add a watch expression; "
+                          "no args: evaluate them; remove=id"),
+            "dbg_eval": (lambda expr: d().eval(expr),
+                         "dbg_eval(expr): name, name[i], *ptr, $addr with :u8 :s16 :hex :str :bytes*N"),
+            "dbg_mem": (lambda addr="pc", length=128, space="cpu", width=16: d().mem(addr, length, space, width),
+                        "dbg_mem(addr, length=128, space=cpu|ram): rows with symbols"),
+            "dbg_regs": (lambda: d().registers(), "dbg_regs(): registers with flag bits and source line"),
+            "dbg_stack": (lambda words=16: d().stack(words), "dbg_stack(words=16): hardware stack + call stack"),
+            "dbg_hw": (lambda chip="all": d().hardware(chip),
+                       "dbg_hw(chip=all|suzy|mikey|mem): decoded Suzy/Mikey inspectors"),
+            "dbg_reverse_step": (lambda: d().reverse_step(),
+                                 "dbg_reverse_step(): undo the last step/continue (snapshot restore)"),
+            "dbg_reverse_continue": (lambda: d().reverse_continue(),
+                                     "dbg_reverse_continue(): back to the last breakpoint snapshot"),
         }
 
     def _rel(self, p) -> str:
@@ -249,7 +301,7 @@ class _Handler(socketserver.StreamRequestHandler):
             try:
                 res = sess.call(req.get("cmd", ""), req.get("args") or {})
                 self._send({"id": rid, "ok": True, "result": res})
-            except (EmulatorError, ZrcpError, ValueError, TypeError, KeyError, FileNotFoundError) as ex:
+            except (EmulatorError, ZrcpError, DebuggerError, ValueError, TypeError, KeyError, FileNotFoundError) as ex:
                 self._send({"id": rid, "ok": False, "error": f"{type(ex).__name__}: {ex}"})
             if sess.quit.is_set():
                 return

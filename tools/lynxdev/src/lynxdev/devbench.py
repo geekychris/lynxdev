@@ -9,6 +9,8 @@
     /api/projects                            projects (projects/ and games/) and their build output
     /api/projects/{name}/build   POST        build (cc65 in Docker)
     /api/projects/{name}/test    POST        ./lynx test <name>
+    /debugger                                source-level debugger page (docs/DEBUGGER.md)
+    /api/projects/{name}/source?file=        a project source file (confined to the project)
     /arcade                                  the arcade page: every game in games/ with its picture,
                                              description, controls, Build / Play in page / Play in window
     /api/arcade                              the games (?all=1: also projects/), built or not, last error
@@ -133,6 +135,37 @@ async def call(pid, cmd: str, args: dict):
 
 async def index(request: Request):
     return FileResponse(WEB / "index.html")
+
+
+async def debugger_page(request: Request):
+    return FileResponse(WEB / "debugger.html")
+
+
+def _confined(root: Path, rel: str) -> Path | None:
+    """root/rel if it stays inside root (no .., no absolute paths, no symlink escapes)."""
+    if not rel or rel.startswith(("/", "\\")) or ".." in Path(rel.replace("\\", "/")).parts or "\0" in rel:
+        return None
+    p = (root / rel).resolve()
+    try:
+        p.relative_to(root.resolve())
+    except ValueError:
+        return None
+    return p if p.is_file() else None
+
+
+async def project_source(request: Request):
+    """GET /api/projects/{name}/source?file=src/main.c : a project's source file (debugger source view).
+    Only files inside the project directory (or the SDK, for sdk/... paths)."""
+    d = project_dir(request.path_params["name"])
+    if d is None:
+        return err("no such project", 404)
+    rel = request.query_params.get("file", "")
+    p = _confined(d, rel)
+    if p is None and rel.startswith("sdk/"):
+        p = _confined(ROOT / "sdk", rel[4:])
+    if p is None:
+        return err("file not found (paths are relative to the project, no ..)", 404)
+    return ok({"file": rel, "path": str(p), "lines": p.read_text(errors="replace").splitlines()})
 
 
 async def health(request: Request):
@@ -355,6 +388,8 @@ ROUTES = [
     Route("/api/arcade/picture/{name}.png", arcade_picture),
     Route("/api/arcade/build", arcade_build, methods=["POST"]),
     Route("/api/arcade/play", arcade_play, methods=["POST"]),
+    Route("/debugger", debugger_page),
+    Route("/api/projects/{name}/source", project_source),
     Route("/api/health", health),
     Route("/api/commands", commands),
     Route("/api/projects", projects),

@@ -221,3 +221,5 @@ as before. Combine with a breakpoint to retry a crash many times.
 A 60 Hz frame is about 66,000 cycles, a 50 Hz one 80,000 (4 MHz CPU,
 less what Suzy takes while drawing). [game-dev.md](game-dev.md) has a
 cycle budget.
+
+For source-level debugging (step by C/asm line, call stack, watch expressions, reverse step) see [DEBUGGER.md](DEBUGGER.md).

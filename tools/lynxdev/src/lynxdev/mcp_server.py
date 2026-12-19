@@ -525,6 +525,97 @@ def emu_cmd(cmd: str, args: dict | None = None) -> str:
     return _j(res)
 
 
+# ------------------------------------------------------------ source-level debugger (docs/DEBUGGER.md)
+
+
+@server.tool()
+def dbg_state() -> str:
+    """Debugger state: registers, source file/line/text, function, best-effort call stack, last stop."""
+    return _j(_call("dbg_state"))
+
+
+@server.tool()
+def dbg_step(mode: str = "into", unit: str = "line") -> str:
+    """Source-level step. mode: into | over | out; unit: line | insn. Takes a snapshot first (dbg_reverse_step undoes it)."""
+    return _j(_call("dbg_step", mode=mode, unit=unit))
+
+
+@server.tool()
+def dbg_continue(max_frames: int = 500) -> str:
+    """Run to the next breakpoint/watchpoint (a snapshot is taken first)."""
+    return _j(_call("dbg_continue", max_frames=max_frames))
+
+
+@server.tool()
+def dbg_run_to(file: str = "", line: int = 0, addr: str = "", max_frames: int = 500) -> str:
+    """Run to cursor: file + line (from the .dbg), or addr/symbol."""
+    return _j(_call("dbg_run_to", file=file or None, line=line or None, addr=addr or None,
+                    max_frames=max_frames))
+
+
+@server.tool()
+def dbg_break(file: str = "", line: int = 0, function: str = "", addr: str = "", condition: str = "") -> str:
+    """Breakpoint at file:line, a function or an address, optionally conditional
+    (condition syntax of emu_break: 'A=5 AND X>2')."""
+    return _j(_call("dbg_break", file=file or None, line=line or None, function=function or None,
+                    addr=addr or None, condition=condition or None))
+
+
+@server.tool()
+def dbg_unbreak(id: int = -1) -> str:
+    """Remove a debugger breakpoint by id (no id: all)."""
+    return _j(_call("dbg_unbreak", id=None if id < 0 else id))
+
+
+@server.tool()
+def dbg_breaks() -> str:
+    """Debugger breakpoints (with hit counts) and watchpoints."""
+    return _j(_call("dbg_breaks"))
+
+
+@server.tool()
+def dbg_watch(expr: str = "", kind: str = "", remove: int = -1) -> str:
+    """With kind (r|w|rw): a hardware watchpoint on the expression (stop reports old/new values).
+    Without: add a watch expression (and list); no expr: evaluate them; remove=id deletes one."""
+    return _j(_call("dbg_watch", expr=expr or None, kind=kind or None, remove=None if remove < 0 else remove))
+
+
+@server.tool()
+def dbg_eval(expr: str) -> str:
+    """Evaluate: global/local name, name[i], *ptr, $addr, symbol+off; suffix :u8 :s16 :hex :str :chr :bytes*N."""
+    return _j(_call("dbg_eval", expr=expr))
+
+
+@server.tool()
+def dbg_mem(addr: str = "pc", length: int = 128, space: str = "cpu") -> str:
+    """Memory rows (hex, ASCII, symbols at each address). space=ram reads under Suzy/Mikey/ROM."""
+    return _j(_call("dbg_mem", addr=addr, length=length, space=space))
+
+
+@server.tool()
+def dbg_source(file: str, around: int = 0, context: int = 12) -> str:
+    """Source lines of a file named in the .dbg (C or asm) with the code addresses and breakpoints per line."""
+    return _j(_call("dbg_source", file=file, around=around or None, context=context))
+
+
+@server.tool()
+def dbg_hw(chip: str = "all") -> str:
+    """Decoded Suzy (sprite engine, SCB chain, math) and Mikey (8 timers, 4 audio channels, interrupts) state."""
+    return _j(_call("dbg_hw", chip=chip))
+
+
+@server.tool()
+def dbg_reverse_step() -> str:
+    """Undo the last debugger step/continue by restoring the snapshot taken before it (deterministic)."""
+    return _j(_call("dbg_reverse_step"))
+
+
+@server.tool()
+def dbg_reverse_continue() -> str:
+    """Go back to the latest snapshot taken at a breakpoint (else the oldest)."""
+    return _j(_call("dbg_reverse_continue"))
+
+
 def main():
     server.run()
 
