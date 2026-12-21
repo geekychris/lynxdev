@@ -398,5 +398,7 @@ Our code: MIT ([LICENSE](LICENSE)). The games in lynx_games: MIT.
 menu for the retro machines, finds [`retro-launcher.toml`](retro-launcher.toml)
 when this repository is in its projects folder and shows the Atari Lynx as a card:
 Enter boots `scripts/retro-arcade.sh` (`./lynx arcade` in a terminal window of its own), and its Power Engineer mode starts and links the DevBench
-(`./lynx devbench --port 3690`) and its MCP endpoint. The file is a system descriptor; the format is
+(`./lynx devbench --port 3690`) and its MCP endpoint. When the emulator isn't built yet, the card
+says "Not built" and B runs `scripts/build-emulator.sh` (its `build_command`; the arcade menu builds
+each game when it is picked). The file is a system descriptor; the format is
 in Retro Launcher's README ("Writing a system descriptor").
