@@ -4,6 +4,7 @@ hashes, matching the recorded md5= values, and passes the script's expect/until 
 games/<g> are skipped with a reason when the lynx_games submodule isn't checked out.
 Run by ./lynx selftest."""
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -34,16 +35,28 @@ def replay(name):
 
 
 def main():
+    # CI sets LYNX_REQUIRE_GAMES=1: a missing submodule or an unbuilt game is a failure, not a SKIP.
+    require = os.environ.get("LYNX_REQUIRE_GAMES") == "1"
     dirs = sorted(p.parent for base in ("projects", "games") for p in (ROOT / base).glob("*/walkthrough.inputs"))
-    if not any(d.parent.name == "games" for d in dirs) and not any((ROOT / "games").glob("*/Makefile")):
-        print("  SKIP games/: the lynx_games submodule is not checked out (git submodule update --init)")
+    games = sorted(p.parent for p in (ROOT / "games").glob("*/Makefile"))
+    if not games:
+        if require:
+            check("games/ is populated (git submodule update --init games)", False)
+        else:
+            print("  SKIP games/: the lynx_games submodule is not checked out (git submodule update --init)")
+    elif require:
+        missing = [g.name for g in games if g not in dirs]
+        check("every game in games/ has a walkthrough.inputs", not missing, missing)
     check("projects/hello has a walkthrough", ROOT / "projects" / "hello" in dirs)
     for d in dirs:
         name = d.name
         probs = wt.check_files(d)
         check(f"{name}: WALKTHROUGH.md, script and images are complete", not probs, probs)
         if not (d / "build" / f"{name}.lnx").exists():
-            print(f"  SKIP {name}: not built (./lynx build {name})")
+            if require:
+                check(f"{name}: is built (./lynx build {name})", False)
+            else:
+                print(f"  SKIP {name}: not built (./lynx build {name})")
             continue
         runs = []
         for i in (1, 2):

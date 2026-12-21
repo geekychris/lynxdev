@@ -57,7 +57,9 @@ per game (existing keys unchanged).
 `tools/lynxdev/tests/test_walkthrough.py` finds every `projects/*/` and `games/*/` with a `walkthrough.inputs`,
 checks its files and replays it twice, **each replay in its own subprocess** (`lynxdev.cli walkthrough --json`),
 and requires identical checkpoint hashes (and the recorded `md5=`s). It skips games when the `games/` submodule
-isn't checked out, and a game that isn't built. `tools/lynxdev/tests/unit/test_walkthrough.py` covers the parser, caption drawing and GIF
+isn't checked out, and a game that isn't built, unless `LYNX_REQUIRE_GAMES=1` (set by `cloudstack.build.yaml`, i.e. Jenkins
+pr-check): then an empty `games/`, a game without `walkthrough.inputs` or an unbuilt game fails. CI initialises the submodule and
+builds every game with `scripts/ci-games-build.sh`. `tools/lynxdev/tests/unit/test_walkthrough.py` covers the parser, caption drawing and GIF
 writing without an emulator.
 
 ### Adding one to a game (lynx_games repo)

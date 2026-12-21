@@ -228,6 +228,9 @@ class Session:
             d = self._dis()
             prog = Path(self.emu.program)
             base = Path(self._rel(path)) if path else prog.parent / f"{prog.stem}-disasm"
+            proj = prog.resolve().parent.parent
+            if not base.resolve().is_relative_to(proj):
+                raise ValueError(f"disasm_export writes only inside the project ({proj})")
             info = d.export_ca65(base.with_suffix("") if base.suffix in (".s", ".cfg") else base)
             return {"path": info["source"], "bytes": Path(info["source"]).stat().st_size, **info}
 
@@ -244,7 +247,7 @@ class Session:
             "disasm_annotate": (annotate, "disasm_annotate(addr, label?, comment?, kind?=code|bytes|string|words|auto, "
                                           "length=1): saved to <project>/disasm.json"),
             "disasm_export": (export, "disasm_export(path?): ca65 source + ld65 config of the whole image "
-                                      "(assembles back to the same bytes)"),
+                                      "(assembles back to the same bytes); path must be inside the project"),
             "disasm_trace": (trace, "disasm_trace(steps=5000): single-step and record executed addresses "
                                     "to sharpen the code/data split (slow; moves the program)"),
             "disasm_info": (info, "disasm_info(): image regions, byte counts, label/xref counts"),

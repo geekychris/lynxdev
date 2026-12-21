@@ -77,6 +77,18 @@ def main():
         d.cont(600)
         i = d.eval("counter")["value"]
         check("conditional breakpoint evaluates", isinstance(i, int))
+
+        # path confinement over the session command table
+        from lynxdev.session import Session
+        cmds = Session(emu, {}).commands()
+        for name, fn, kw in (("dbg_source /etc/passwd", cmds["dbg_source"][0], {"file": "/etc/passwd"}),
+                             ("disasm_export /tmp", cmds["disasm_export"][0], {"path": "/tmp/lynxdev-x-disasm"})):
+            try:
+                fn(**kw)
+                check(f"{name} is refused", False)
+            except ValueError as e:
+                check(f"{name} is refused", True, e)
+        check("dbg_source in-project still works", cmds["dbg_source"][0](file="main.c")["lines"] is not None)
         d.close()
 
 
