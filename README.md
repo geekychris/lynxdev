@@ -391,3 +391,12 @@ Our code: MIT ([LICENSE](LICENSE)). The games in lynx_games: MIT.
   docs as hosted by Bastian Schick, and the community's
   [resources](docs/resources.md).
 - No Atari or Epyx ROM is included, needed or downloaded.
+
+## Retro Launcher
+
+[Retro Launcher](https://github.com/geekychris/retro-launcher), the full-screen
+menu for the retro machines, finds [`retro-launcher.toml`](retro-launcher.toml)
+when this repository is in its projects folder and shows the Atari Lynx as a card:
+Enter boots `scripts/retro-arcade.sh` (`./lynx arcade` in a terminal window of its own), and its Power Engineer mode starts and links the DevBench
+(`./lynx devbench --port 3690`) and its MCP endpoint. The file is a system descriptor; the format is
+in Retro Launcher's README ("Writing a system descriptor").
