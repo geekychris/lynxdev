@@ -17,7 +17,8 @@ selector_command = "{arcade_script}"
 plain_command = "{lynx} run"
 prepare_selector = []
 prepare_plain = []
-# text in the command line of the window that is running (the launcher also tracks what it started)
+# text in the command line of the window that is running (the launcher also tracks what it
+# started); macOS shows a venv's python as the framework Python, so match what follows it
 process_match = "{root}/.venv/bin/lynxdev arcade"
 
 [paths]
