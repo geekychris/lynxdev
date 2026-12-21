@@ -1,0 +1,45 @@
+# Atari Lynx: the patched Handy emulator through lynxdev's lynx command. Its game selector, ./lynx arcade, is a menu in a terminal: scripts/retro-arcade.sh opens one for it.
+# Retro Launcher (github.com/geekychris/retro-launcher) finds this file in its projects
+# folder and adds this machine to its menu; {here} is this folder. Format: its README,
+# "Writing a system descriptor".
+key = "lynx"
+order = 80
+enabled = true
+title = "Atari Lynx"
+subtitle = "65SC02  ·  Suzy / Mikey  ·  Handy"
+accent = "#ffb347"
+selector_label = "Arcade menu (pick a game, plays in a window)"
+plain_label = "Emulator, no cartridge"
+emulator_fullscreen = false
+boot_to_selector = "default"
+cwd = "{root}"
+selector_command = "{arcade_script}"
+plain_command = "{lynx} run"
+prepare_selector = []
+prepare_plain = []
+# text in the command line of the window that is running (the launcher also tracks what it
+# started); macOS shows a venv's python as the framework Python, so match what follows it
+process_match = "{root}/.venv/bin/lynxdev arcade"
+
+[paths]
+root = "{here}"
+lynx = "{root}/lynx"
+emulator = "{root}/third_party/handy/build/lynxh-sdl"
+arcade_script = "{root}/scripts/retro-arcade.sh"
+
+[env]
+
+[env_fullscreen]
+
+# Power Engineer mode: the DevBench (web UI, REST, MCP over HTTP); it starts no emulator
+[workbench]
+url = "http://127.0.0.1:3690/"
+start = "{lynx} devbench --port 3690"
+# the running devbench, for bin/retro's stop
+match = "{root}/.venv/bin/lynxdev devbench"
+links = [
+    "DevBench web UI|open|http://127.0.0.1:3690/",
+    "Arcade (every game, in the browser)|open|http://127.0.0.1:3690/arcade",
+    "MCP endpoint for Claude (HTTP)|copy|http://127.0.0.1:3690/mcp",
+    "MCP server for Claude (stdio)|copy|{root}/.venv/bin/lynxdev-mcp",
+]
