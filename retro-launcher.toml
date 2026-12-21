@@ -17,6 +17,11 @@ selector_command = "{arcade_script}"
 plain_command = "{lynx} run"
 prepare_selector = []
 prepare_plain = []
+# what builds the game selector when it's missing: the card says "Not built — press B
+# to build" while a build_paths entry doesn't exist (Retro Launcher's README, "Building
+# what's missing"); the arcade menu builds each game when it is picked
+build_command = ["{root}/scripts/build-emulator.sh"]
+build_paths = ["emulator"]
 # text in the command line of the window that is running (the launcher also tracks what it
 # started); macOS shows a venv's python as the framework Python, so match what follows it
 process_match = "{root}/.venv/bin/lynxdev arcade"
