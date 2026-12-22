@@ -19,7 +19,7 @@ class FakeEmu:
         self.mem = bytearray(0x10000)
         self.mem[0x800:0x802] = (0x7FFF).to_bytes(2, "little")
         self.mem[0x20:0x22] = (0x9000).to_bytes(2, "little")
-        self.mem[0x8FFE] = 0x85                # local x = -2 below sp
+        self.mem[0x9000] = 0x85                # local x (offs=-2, the only local: sp+0)
         self.pc = 0x400
         self.s = 0xF0
         self.cmds = []
@@ -203,13 +203,43 @@ def test_watch_expression_formats(dbg):
     assert dbg.eval("counter")["symbol"] == "_counter"
     dbg.emu.pc = 0x402
     x = dbg.eval("x")
-    assert x["kind"] == "local" and x["addr"] == 0x8FFE and x["value"] == 0x85
+    assert x["kind"] == "local" and x["addr"] == 0x9000 and x["value"] == 0x85
     with pytest.raises(DebuggerError):
         dbg.eval("no such!")
     with pytest.raises(DebuggerError):
         dbg.eval("nosuchsym")
     with pytest.raises(DebuggerError):
         dbg.eval("counter:float")
+
+
+def test_local_address_uses_c_sp_and_frame_size(tmp_path):
+    emu = FakeEmu(tmp_path)
+    # x at offs=-1 (below the entry sp), y at offs=0 (the last parameter): a 1-byte frame
+    text = FIX.read_text().replace("sc=auto,offs=-2", "sc=auto,offs=-1")
+    (tmp_path / "mini.dbg").write_text(text + 'csym\tid=9,name="y",scope=1,type=0,sc=auto\n')
+    del emu.symbols.addr["sp"]
+    emu.symbols.addr["c_sp"] = 0            # zero page address 0, as cc65 links it
+    emu.mem[0:2] = (0x9000).to_bytes(2, "little")
+    d = Debugger(emu, snapshot_dir=tmp_path / "snaps")
+    emu.pc = 0x402
+    assert d.eval("y")["addr"] == 0x9001
+    assert d.eval("x")["addr"] == 0x9000
+
+
+def test_step_into_skips_sourceless_code(confined):
+    d, proj, _, _ = confined
+    emu = d.emu
+    (proj / "build" / "mini.dbg").write_text(
+        'file\tid=0,name="src/main.c"\nfile\tid=1,name="runtime/pusha.s"\n'
+        'seg\tid=0,name="CODE",start=0x400,size=0x40\n'
+        'span\tid=0,seg=0,start=0,size=4\nspan\tid=1,seg=0,start=4,size=4\n'
+        'span\tid=2,seg=0,start=8,size=4\n'
+        'line\tid=0,file=0,line=1,type=1,span=0\nline\tid=1,file=1,line=9,span=1\n'
+        'line\tid=2,file=0,line=2,type=1,span=2\n')
+    emu.pcs = [0x404, 0x408]
+    r = d.step("into")
+    assert r["regs"]["PC"] == 0x408
+    assert r["file"] == "src/main.c" and r["line"] == 2 and r["steps"] == 2
 
 
 def test_watch_list(dbg):

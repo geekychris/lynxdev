@@ -48,6 +48,9 @@ def main():
         missing = [g.name for g in games if g not in dirs]
         check("every game in games/ has a walkthrough.inputs", not missing, missing)
     check("projects/hello has a walkthrough", ROOT / "projects" / "hello" in dirs)
+    marks = [s for s in wt.parse_file(wt.inputs_path(ROOT / "projects" / "hello")) if s.op == "checkpoint"]
+    check("hello: every checkpoint has a recorded md5", bool(marks) and all(s.opts.get("md5") for s in marks),
+          [s.args[0] for s in marks if not s.opts.get("md5")])
     for d in dirs:
         name = d.name
         probs = wt.check_files(d)

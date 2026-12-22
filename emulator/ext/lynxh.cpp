@@ -2186,9 +2186,11 @@ static void cmd_savestate(int ci, args_t *a)
 		CMikie *m = lx->mMikie;
 		long dispoff = m->mpDisplayCurrent && m->mpDisplayBits ? (long) (m->mpDisplayCurrent - m->mpDisplayBits) : -1;
 		fprintf(f, "frame=%lld\nticks=%lld\nframe_ticks=%lld\nframe_len=%lld\nmidframe=%d\n"
-		        "lynxline=%lu\nlynxdma=%lu\nlynxaddr=%lu\ndispoff=%ld\nloaded=%s\n",
+		        "lynxline=%lu\nlynxdma=%lu\nlynxaddr=%lu\ndispoff=%ld\n"
+		        "last_chain=%u\nchains_this_frame=%lld\nchains_last_frame=%lld\nloaded=%s\n",
 		        frame, ticks_now(), frame_ticks, last_frame_len, in_cpu, (unsigned long) m->mLynxLine,
-		        (unsigned long) m->mLynxLineDMACounter, (unsigned long) m->mLynxAddr, dispoff, loaded_path);
+		        (unsigned long) m->mLynxLineDMACounter, (unsigned long) m->mLynxAddr, dispoff,
+		        last_chain, chains_this_frame, chains_last_frame, loaded_path);
 		fwrite(last_frame, 1, sizeof(last_frame), f);   /* the last frame, then the one being drawn */
 		fwrite(draw_buf, 1, sizeof(draw_buf), f);
 		fclose(f);
@@ -2217,6 +2219,8 @@ static void cmd_loadstate(int ci, args_t *a)
 	int s_mid = 0;
 	long long s_line = -1, s_dma = 0, s_addr = 0, s_dispoff = 0;
 	char s_loaded[1024] = "";
+	unsigned s_chain = 0;
+	long long s_chains_this = 0, s_chains_last = 0;
 	int have_fb = 0;
 	static ULONG fb[W * H], fb2[W * H];
 	int have_fb2 = 0;
@@ -2235,6 +2239,9 @@ static void cmd_loadstate(int ci, args_t *a)
 			else if (!strncmp(line, "lynxdma=", 8)) s_dma = atoll(line + 8);
 			else if (!strncmp(line, "lynxaddr=", 9)) s_addr = atoll(line + 9);
 			else if (!strncmp(line, "dispoff=", 8)) s_dispoff = atoll(line + 8);
+			else if (!strncmp(line, "last_chain=", 11)) s_chain = (unsigned) atoll(line + 11);
+			else if (!strncmp(line, "chains_this_frame=", 18)) s_chains_this = atoll(line + 18);
+			else if (!strncmp(line, "chains_last_frame=", 18)) s_chains_last = atoll(line + 18);
 			else if (!strncmp(line, "loaded=", 7)) {
 				snprintf(s_loaded, sizeof(s_loaded), "%s", line + 7);
 				break;
@@ -2291,6 +2298,9 @@ static void cmd_loadstate(int ci, args_t *a)
 			memcpy(draw_buf, fb, sizeof(fb));
 	}
 	reset_counters();
+	last_chain = s_chain;
+	chains_this_frame = s_chains_this;
+	chains_last_frame = s_chains_last;
 	frame = s_frame;
 	ticks = s_ticks;
 	ticks_seen = gSystemCycleCount;
@@ -2298,6 +2308,11 @@ static void cmd_loadstate(int ci, args_t *a)
 	last_frame_len = s_flen;
 	if (have_fb)
 		memcpy(last_frame, fb, sizeof(fb));
+	/* a state saved while stopped mid-frame resumes like that stop did: the
+	   instruction runs without the stop checks, or a breakpoint on it would
+	   hit again at once */
+	in_cpu = resume_skip = s_mid != 0;
+	update_cpu_check();
 	sbuf b;
 	b.addf("OK midframe=%d frame=%lld", s_mid, frame);
 	reply_sb(ci, b);

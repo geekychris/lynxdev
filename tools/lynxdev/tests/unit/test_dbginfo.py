@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import pytest
+
 from lynxdev.dbginfo import DebugInfo
 
 FIX = Path(__file__).resolve().parents[1] / "fixtures" / "mini.dbg"
@@ -50,3 +52,39 @@ def test_segments():
     segs = DebugInfo.load(FIX).segments()
     assert segs[0]["name"] == "CODE" and segs[0]["start"] == 0x400 and segs[0]["ooffs"] == 64
     assert segs[1]["name"] == "BSS" and segs[1]["ooffs"] == -1
+
+
+def test_line_at_long_span():
+    d = DebugInfo()
+    d.parse('file\tid=0,name="a.c"\n'
+            'seg\tid=0,name="CODE",start=0x400,size=0x200\n'
+            'span\tid=0,seg=0,start=0,size=177\n'
+            'line\tid=0,file=0,line=7,type=1,span=0\n')
+    assert d.line_at(0x400 + 100) == ("a.c", 7)
+    assert d.line_at(0x400 + 176) == ("a.c", 7)
+    assert d.line_at(0x400 + 177) is None
+
+
+def _scope_dbg(size_field: str) -> str:
+    return ('seg\tid=0,name="CODE",start=0x400,size=0x200\n'
+            'seg\tid=1,name="BSS",start=0x2000,size=0x10\n'
+            'span\tid=0,seg=1,start=0,size=4\n'
+            'span\tid=1,seg=0,start=0,size=99\n'
+            f'scope\tid=1,name="_f",type=scope{size_field},sym=0,span=0+1\n'
+            'sym\tid=0,name="_f",val=0x400,seg=0,type=lab\n')
+
+
+@pytest.mark.parametrize("size_field", [",size=99", ""])
+def test_function_range_ignores_other_segments(size_field):
+    d = DebugInfo()
+    d.parse(_scope_dbg(size_field))
+    f = d.function("f")
+    assert f["start"] == 0x400 and f["size"] == 99
+
+
+def test_global_through_import_sym():
+    d = DebugInfo()
+    d.parse('sym\tid=0,name="_frame_count",type=imp,exp=1\n'
+            'sym\tid=1,name="_frame_count",size=2,val=0x22B8,seg=0,type=lab\n'
+            'csym\tid=0,name="frame_count",scope=0,sc=ext,sym=0\n')
+    assert d.globals() == [{"name": "frame_count", "addr": 0x22B8, "size": 2, "sc": "ext"}]
