@@ -3,7 +3,7 @@
 caption "HELLO LYNX: the title text appears after the first frame."
 until "hello: ready" max=300
 wait 5
-checkpoint boot
+checkpoint boot md5=e92746fd6248d6d4a5e6b03c5e6db562
 shot images/walkthrough/01-boot.png
 
 caption "The d-pad moves the green box (RIGHT held)."
@@ -11,13 +11,13 @@ hold RIGHT
 wait 20
 release ALL
 expect "hello: move x="
-checkpoint moved
+checkpoint moved md5=b9c403d965930dbee57f1c713694f11b
 
 caption "Holding A turns the box red and logs a line."
 hold A
 wait 6
 shot images/walkthrough/02-a-held.png
-checkpoint a_held
+checkpoint a_held md5=cd32d716e949f08eb6be23a2b042fc81
 expect "hello: button a"
 release ALL
 caption off
