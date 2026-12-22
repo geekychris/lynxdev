@@ -219,6 +219,8 @@ class Debugger:
         start = emu.regs()["PC"]
         start_line = self.info.line_at(start)
         start_fn = self.info.function_at(start)
+        # step into passes through code without source (the cc65 runtime)
+        need_source = bool(mode == "into" and start_line and self.source_lines(start_line[0]) is not None)
         last: dict = {}
         n = 0
         while n < _STEP_LIMIT:
@@ -232,7 +234,8 @@ class Debugger:
             fl = self.info.line_at(pc)
             # stop when a different source line (or function) starts exactly at pc
             if fl and (fl != start_line or self.info.function_at(pc) != start_fn) \
-                    and pc in self.info.addrs(*fl):
+                    and pc in self.info.addrs(*fl) \
+                    and (not need_source or self.source_lines(fl[0]) is not None):
                 break
         else:
             return self._stop_result(last, reason="step_limit", steps=n)
@@ -340,7 +343,7 @@ class Debugger:
     def resolve_expr(self, expr: str) -> dict:
         """Expression -> {addr, size, fmt, kind}. Forms: name | name[i] | *name (pointer deref) |
         $addr | symbol+off, each with an optional :fmt (u8 s8 u16 s16 u32 s32 hex str chr bytes*N).
-        Locals need the function's .dbg scope (and the cc65 software stack pointer `sp`)."""
+        Locals need the function's .dbg scope (and the cc65 software stack pointer, `c_sp`)."""
         m = self._EXPR.match(expr)
         if not m:
             raise DebuggerError(f"can't parse {expr!r}: name, name[i], *ptr, $addr, optional :fmt "
@@ -348,15 +351,21 @@ class Debugger:
         deref, name, idx, fmt, mult = m.groups()
         a, size, kind = None, None, "global"
         regs = self.emu.regs()
-        for loc in self.info.locals_at(regs["PC"]):
+        locs = self.info.locals_at(regs["PC"])
+        # .dbg offsets are from the stack pointer at function entry (parameters pushed);
+        # the body runs with it moved down over the autos, by the lowest offset
+        frame = -min([0] + [v["offs"] for v in locs if v["sc"] == "auto"])
+        for loc in locs:
             if loc["name"] != name:
                 continue
             if loc["sc"] != "auto":
                 raise DebuggerError(f"{name} lives in a register ({loc['sc']}); not supported")
-            spaddr = self.emu.symbols.lookup("sp")
+            spaddr = self.emu.symbols.lookup("c_sp")
+            if spaddr is None:                     # older cc65 calls it sp
+                spaddr = self.emu.symbols.lookup("sp")
             if spaddr is None:
-                raise DebuggerError("the software stack pointer `sp` is not in the symbols; can't locate locals")
-            a = (self.emu.peek16(spaddr) + loc["offs"]) & 0xFFFF
+                raise DebuggerError("the software stack pointer `c_sp` is not in the symbols; can't locate locals")
+            a = (self.emu.peek16(spaddr) + loc["offs"] + frame) & 0xFFFF
             size, kind = loc["size"], "local"
         if a is None:
             for g in self.info.globals():

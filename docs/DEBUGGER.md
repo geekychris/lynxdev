@@ -54,14 +54,20 @@ described in [DISASSEMBLER.md](DISASSEMBLER.md).
 (the pointer's target), `$addr`, `symbol+off`; a suffix picks the format:
 `:u8 :s8 :u16 :s16 :u32 :s32 :hex :str :chr :bytes*N`. Sizes of C variables come
 from the `.dbg`; cc65's `.dbg` has no signedness, so the default is unsigned: add `:s16`.
-Locals live on cc65's software stack and are found through the zero-page `sp`
-(register variables are not supported). There is no full C expression parser:
+Locals live on cc65's software stack and are found through the zero-page `c_sp`
+(register variables are not supported). The `.dbg` gives their offsets from the stack
+pointer at function entry and no frame pointer, so they are best effort: right at
+statement boundaries after the function's prologue (where line breakpoints and steps
+stop), wrong on the function's opening line, in the middle of an expression, or before
+a nested block has allocated its own variables. A C global the program defines may
+carry no size in the `.dbg`: it reads as one byte, so add `:u16` etc. There is no full C expression parser:
 no arithmetic, no struct members.
 
 ### Stepping
 
 *Step into* single-steps until a different source line starts exactly at the PC
-(the runtime library has no source, so a call into it is stepped through).
+(from a line with source it only stops on a line with source, so a call into the
+runtime library, whose files are not there, is stepped through).
 *Step over* uses the emulator's step-over (a JSR runs until it returns). *Step out* reads the
 return address from the hardware stack and runs to it (with a stack-depth check, so
 recursion works). A breakpoint or watchpoint hit during a step stops it and says so.

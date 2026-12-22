@@ -43,6 +43,7 @@ class DebugInfo:
         self.csyms: list[dict] = []
         self._addr_lines: list[tuple[int, int, str, int, int]] = []   # (start, size, file, line, type)
         self._starts: list[int] = []
+        self._max_span = 0                # longest line span: how far line_at looks back
         self._line_addrs: dict[tuple[str, int], list[int]] = {}
         self._funcs: list[dict] = []
         self._fstarts: list[int] = []
@@ -110,22 +111,43 @@ class DebugInfo:
         rows.sort(key=lambda r: (r[0], r[4]))
         self._addr_lines = rows
         self._starts = [r[0] for r in rows]
+        self._max_span = max((r[1] for r in rows), default=0)
         for k in self._line_addrs:
             self._line_addrs[k] = sorted(set(self._line_addrs[k]))
         for sc in self.scopes.values():
             if sc.get("sym") is None or not sc.get("name"):
                 continue
-            sizes = [self.spans.get(_int(s, -1)) for s in filter(None, sc.get("span", "").split("+"))]
-            sizes = [s for s in sizes if s]
-            if not sizes:
+            rng = self._scope_range(sc)
+            if not rng:
                 continue
-            start = min(s[0] for s in sizes)
-            end = max(s[0] + s[1] for s in sizes)
             name = sc["name"]
             self._funcs.append({"name": name[1:] if name.startswith("_") else name, "asm_name": name,
-                                "start": start, "size": end - start, "scope": _int(sc.get("id"))})
+                                "start": rng[0], "size": rng[1], "scope": _int(sc.get("id"))})
         self._funcs.sort(key=lambda f: f["start"])
         self._fstarts = [f["start"] for f in self._funcs]
+
+    def _scope_range(self, sc: dict) -> tuple[int, int] | None:
+        """(start, size) of a function scope: its symbol's address and the scope's size=.
+        A scope also lists spans in other segments (BSS), so without either of those only
+        the spans in the symbol's segment count."""
+        sym = self._definition(self.syms.get(_int(sc.get("sym"), -1))) or {}
+        if "val" in sym and "size" in sc:
+            return _int(sym["val"]), _int(sc["size"])
+        ids = [_int(s, -1) for s in filter(None, sc.get("span", "").split("+"))]
+        spans = [self.spans[i] for i in ids if i in self.spans]
+        base = self.segs.get(_int(sym.get("seg"), -1))
+        if base:
+            spans = [s for s in spans if base["start"] <= s[0] < base["start"] + base["size"]]
+        if not spans:
+            return None
+        start = min(s[0] for s in spans)
+        return start, max(s[0] + s[1] for s in spans) - start
+
+    def _definition(self, sym: dict | None) -> dict | None:
+        """An imported symbol (type=imp, no val) -> the symbol that exports it."""
+        if sym and "val" not in sym and "exp" in sym:
+            return self.syms.get(_int(sym["exp"], -1))
+        return sym
 
     # ------------------------------------------------------------ queries
 
@@ -133,7 +155,7 @@ class DebugInfo:
         """(file, line) of the code covering addr, preferring C lines (type 1) over asm."""
         i = bisect.bisect_right(self._starts, addr) - 1
         best = None
-        while i >= 0 and self._addr_lines[i][0] + 64 > addr:
+        while i >= 0 and self._addr_lines[i][0] + self._max_span > addr:
             a, size, file, ln, typ = self._addr_lines[i]
             if a <= addr < a + size:
                 if best is None or (typ == 1 and best[2] != 1):
@@ -182,7 +204,7 @@ class DebugInfo:
         return [dict(f) for f in self._funcs]
 
     def _size_of(self, c: dict) -> int:
-        s = self.syms.get(_int(c.get("sym"), -1))
+        s = self._definition(self.syms.get(_int(c.get("sym"), -1)))
         return _int(s.get("size"), 1) if s else 1
 
     def globals(self) -> list[dict]:
@@ -190,7 +212,7 @@ class DebugInfo:
         out = []
         for c in self.csyms:
             if c.get("sc") in ("ext", "stat") and c.get("sym") is not None:
-                s = self.syms.get(_int(c["sym"], -1))
+                s = self._definition(self.syms.get(_int(c["sym"], -1)))
                 if s and "val" in s:
                     out.append({"name": c["name"], "addr": _int(s["val"]) & 0xFFFF, "size": self._size_of(c),
                                 "sc": c["sc"]})

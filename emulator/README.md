@@ -99,7 +99,7 @@ the commands.
 | `hash action=on/off/clear/get/status [since=]` | per-frame hashes, `data=hhhhhhhh…` (entry i = frame `first+i`) |
 | `rec action=start/stop/get/status` | `data=F:BUTTONS,…` (one entry per change; F = frame the input applied to) |
 | `input buttons=HEX` / `input raw=1 buttons=HEX` / `input raw=0` | harness layer (OR-ed with the window's keys) / forced (replays). `buttons` is always hex |
-| `savestate path=` / `loadstate path=` | Handy context (`.lys`) + sidecar `<path>.lynxh` (key=value lines, then the last frame and the frame being drawn as raw 0RGB). `loadstate` without a loaded cart loads the sidecar's `loaded=` |
+| `savestate path=` / `loadstate path=` | Handy context (`.lys`) + sidecar `<path>.lynxh` (key=value lines, then the last frame and the frame being drawn as raw 0RGB). A state saved mid-frame loads as `midframe`: the next run executes the instruction it was stopped on without the stop checks, as the original would. `loadstate` without a loaded cart loads the sidecar's `loaded=` |
 | `audio action=start path=X.wav` / `action=stop` / status | 48 kHz 16-bit stereo capture |
 | `disasm [addr=A/pc] [count=N]` | `lines="addr:bytes:label:text;…" next=` (65C02 as Handy implements it, with symbols) |
 | `symbols path=FILE` / `name=SYM` / `addr=A` | load .lbl/.dbg / look up |

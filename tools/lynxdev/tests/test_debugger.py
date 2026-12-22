@@ -29,6 +29,73 @@ def marker(text):
     raise SystemExit(f"marker {text} not in main.c")
 
 
+def break_here(d, line):
+    """Drop every breakpoint and watchpoint, then run to the next hit of main.c:line."""
+    d.clear_break()
+    d.emu.delete()
+    d.set_break(file="main.c", line=line)
+    return d.cont(600)
+
+
+def reboot(emu, d):
+    d.clear_break()
+    emu.delete()
+    emu.load(str(LNX))
+
+
+def check_real_dbg(emu, d, l2_ret):
+    """The .dbg as the real ld65 writes it: locals, sizes, long spans, step into."""
+    reboot(emu, d)
+    break_here(d, l2_ret)
+    try:
+        n, r = d.eval("n"), d.eval("r")
+        check("locals n and r at LINE_L2_RET",
+              (n["value"], n["kind"], r["value"], r["kind"]) == (0, "local", 1, "local"),
+              (n, r))
+    except ValueError as e:
+        check("locals n and r at LINE_L2_RET", False, e)
+    check("imported global has its size", d.eval("frame_count")["size"] == 2, d.eval("frame_count"))
+    info = d.info
+    missing = [a for (start, size, *_) in info._addr_lines for a in range(start, start + size)
+               if info.line_at(a) is None]
+    check("every address of every line span has a line", not missing, (len(missing), missing[:5]))
+    check("function size is its code size", info.function("lynx_log")["size"] < 256, info.function("lynx_log"))
+    reboot(emu, d)
+    break_here(d, marker("LINE_L1_CALL"))
+    r = d.step("into")
+    check("step into skips the runtime", r.get("function") == "level2" and r.get("file", "").endswith("main.c"),
+          (r.get("function"), r.get("file"), r.get("line")))
+
+
+def snapshot(emu):
+    return {"regs": emu.regs(), "screen": emu.screen_hash(), "ram": emu.read_mem(0, 0x10000, space="ram"),
+            "hw": emu.hw()}
+
+
+def differing(a, b):
+    out = [k for k in a if a[k] != b[k]]
+    if "hw" in out:
+        out += [f"{c}.{k}" for c in a["hw"] for k in a["hw"][c] if a["hw"][c][k] != b["hw"][c][k]]
+    return out
+
+
+def check_reverse_exact(emu, d, line):
+    reboot(emu, d)
+    break_here(d, line)
+    break_here(d, line)          # a later round: sprite chains have run
+    for label, resume in (("step", lambda: d.step("over")), ("cont(3)", lambda: (d.clear_break(), d.cont(3)))):
+        before = snapshot(emu)
+        resume()
+        after = snapshot(emu)
+        d.reverse_step()
+        back = snapshot(emu)
+        check(f"reverse-step after {label} is exact", back == before, differing(before, back))
+        resume()
+        again = snapshot(emu)
+        check(f"repeating {label} after reverse gives the same state", again == after, differing(after, again))
+        d.reverse_step()
+
+
 def main():
     if not LNX.exists():
         print(f"  SKIP debugtest not built ({LNX}); ./lynx build debugtest")
@@ -77,6 +144,9 @@ def main():
         d.cont(600)
         i = d.eval("counter")["value"]
         check("conditional breakpoint evaluates", isinstance(i, int))
+
+        check_real_dbg(emu, d, L2_RET)
+        check_reverse_exact(emu, d, L2_BODY)
 
         # path confinement over the session command table
         from lynxdev.session import Session
