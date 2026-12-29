@@ -1,7 +1,7 @@
 stack: python-library
 commands:
   setup: python3 -m venv .venv && . .venv/bin/activate && pip install -q -e "tools/lynxdev[test]" && git submodule update --init games
-  verify: bash scripts/ci-toolchain.sh && bash scripts/ci-sdk-build.sh && bash scripts/ci-games-build.sh && . .venv/bin/activate && python -m pytest -q tools/lynxdev/tests/unit && bash scripts/ci-emulator-tests.sh
+  verify: bash scripts/ci-toolchain.sh && bash scripts/ci-sdk-build.sh && bash scripts/ci-games-build.sh && . .venv/bin/activate && python -m pytest -q -rs tools/lynxdev/tests/unit && bash scripts/ci-emulator-tests.sh
 environment:
   env: {PIP_DISABLE_PIP_VERSION_CHECK: "1", PIP_NO_CACHE_DIR: "1", LYNX_NATIVE: "1", LYNX_REQUIRE_GAMES: "1"}
   capabilities: [python-3, cpp-toolchain, git-tools]
@@ -11,10 +11,12 @@ environment:
 # (cpu6502, symbols, sprite, session protocol, debugger/disassembler units, built
 # artifacts, offline doc links).
 # Then the Handy emulator is built headless (LYNXH_NO_SDL=1) and these run against it
-# with the native cc65, each in its own process: test_remote, test_template,
-# test_debugger (projects/debugtest), test_debugger_ui, test_disasm_roundtrip,
-# test_walkthrough (projects/ and every game: files complete, two subprocess replays
-# with identical checkpoint hashes) and test_arcade.
+# with the native cc65, each in its own process: test_emulator (raw lynxh protocol,
+# guest built with native cc65), test_remote, test_template, test_debugger
+# (projects/debugtest), test_debugger_ui, test_disasm_roundtrip, test_walkthrough
+# (projects/ and every game: files complete, two subprocess replays with identical
+# checkpoint hashes), test_arcade and test_docs (offline links).
 # LYNX_REQUIRE_GAMES=1: an empty games/ or an unbuilt/walkthrough-less game FAILS.
-# Not run in CI: the Docker toolchain image, test_emulator.py (its guest build
-# needs Docker), the SDL window, network link checks.
+# Not run in CI: the Docker toolchain image, the SDL window test (LYNXH_TEST_WINDOW=1
+# to run), the Playwright browser smoke test in test_debugger_ui (skips when
+# Playwright is not installed), network link checks.
