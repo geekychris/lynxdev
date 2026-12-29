@@ -238,6 +238,29 @@ New games: `./lynx new --game <name>`, then "Porting into lynx_games" in
 `./lynx help` lists them all. Frames are display refreshes (60 Hz by
 default, 50 or 75 with `gfx_set_rate`).
 
+### Run the CI checks locally
+
+Jenkins' `pr-check` runs [cloudstack.build.yaml](cloudstack.build.yaml). Run
+the same checks from the repository root with:
+
+```sh
+cws build run
+```
+
+Without `cws`, run the build file's two commands yourself:
+
+```sh
+export LYNX_NATIVE=1 LYNX_REQUIRE_GAMES=1
+python3 -m venv .venv && . .venv/bin/activate && pip install -q -e "tools/lynxdev[test]" && git submodule update --init games
+bash scripts/ci-toolchain.sh && bash scripts/ci-sdk-build.sh && bash scripts/ci-games-build.sh && . .venv/bin/activate && python -m pytest -q -rs tools/lynxdev/tests/unit && bash scripts/ci-emulator-tests.sh
+```
+
+This needs Linux (on macOS, use a Linux VM or container: the SDK build script
+uses GNU `stat -c`), Python 3.10+, a C/C++ compiler, `make`, `git` and network
+access (cc65, the Handy source, PyPI and the `games/` submodule). It creates
+`.venv`, builds into `build/` and `third_party/`, and moves `games/` to the
+pinned commit.
+
 ## Remote control and debugging
 
 Every session (a window from `./lynx run` or the arcade, a headless

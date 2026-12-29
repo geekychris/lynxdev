@@ -201,6 +201,16 @@ def test_mcp():
     asyncio.run(asyncio.wait_for(run(), 300))
 
 
+# The devbench child exits when its stdin closes: no signal needed (some sandboxes
+# refuse kill(), even on your own child), and it also dies if this test process does.
+STOP_ON_EOF = """
+import os, sys, threading
+from lynxdev.cli import main
+threading.Thread(target=lambda: (sys.stdin.buffer.read(), os._exit(0)), daemon=True).start()
+sys.exit(main())
+"""
+
+
 def test_devbench():
     section("DevBench REST + MCP over HTTP")
     sk = socket.socket()
@@ -208,7 +218,8 @@ def test_devbench():
     port = sk.getsockname()[1]
     sk.close()
     base = f"http://127.0.0.1:{port}"
-    srv = subprocess.Popen([str(ROOT / ".venv" / "bin" / "lynxdev"), "devbench", "--port", str(port)],
+    srv = subprocess.Popen([str(ROOT / ".venv" / "bin" / "python"), "-c", STOP_ON_EOF, "devbench", "--port", str(port)],
+                           stdin=subprocess.PIPE,
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def req(method, path, body=None, raw=False):
@@ -315,7 +326,7 @@ def test_devbench():
     finally:
         if pid:
             req("DELETE", f"/api/sessions/{pid}")
-        srv.terminate()
+        srv.stdin.close()
         srv.wait(10)
 
 
