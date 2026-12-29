@@ -244,7 +244,7 @@ Jenkins' `pr-check` runs [cloudstack.build.yaml](cloudstack.build.yaml). Run
 the same checks from the repository root with:
 
 ```sh
-cws build run
+cws build run setup verify
 ```
 
 Without `cws`, run the build file's two commands yourself:
