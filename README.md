@@ -361,7 +361,10 @@ int main(void)
 lynx                    the CLI (./lynx help)
 setup.sh                one-shot setup; scripts/install.sh is the curl | bash installer
 sdk/                    the SDK: include/, src/, cfg/, project.mk, template/
-projects/               the platform's own programs: hello, sdktest
+sdk/vendor/retro-cores  the shared 6502 core (git subtree of geekychris/retro-cores): fixed point,
+                        multiplies, square roots, vectors; its include/caps.h is the capability
+                        interface, where the Suzy blitter is the Lynx's accelerated sprite backend
+projects/               the platform's own programs: hello, sdktest, debugtest, coretest
 games/                  submodule: geekychris/lynx_games, one directory per game
 emulator/               the Handy patches, the lynxh harness, headless + SDL frontends
 tools/lynxdev/          Python: Emulator API, sessions, CLI, arcade, MCP server, DevBench; tests/
