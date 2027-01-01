@@ -8,6 +8,10 @@
 # Layout:
 #   src/*.c src/*.s   -> compiled (cc65 -Oirs, target lynx) and linked
 #   sdk/src/*.c *.s   -> build/lynxsdk.lib (a program links only what it uses)
+#   sdk/vendor/retro-cores/6502/src (the shared 6502 core: fixed point, fast
+#                        multiplies, square roots, vectors; git subtree of
+#                        geekychris/retro-cores, see sdk/README.md) -> the same
+#                        library, after the SDK's modules, minus CORE_SKIP
 #
 # Outputs:  build/<NAME>.lnx   cartridge image (LNX header + cc65 boot loader)
 #           build/<NAME>.map   ld65 map (segments, symbols)
@@ -29,6 +33,11 @@ $(error set NAME before including project.mk)
 endif
 
 SDK_DIR := $(patsubst %/,%,$(dir $(lastword $(MAKEFILE_LIST))))
+RC_DIR  := $(SDK_DIR)/vendor/retro-cores
+CORE_DIR := $(RC_DIR)/6502
+# rnd.c: the SDK has its own xorshift16 (lynxrnd.h: rnd_state, rnd8, an 8-bit
+# rnd_range), with the same names as the core's: sdk/README.md says why it stays.
+CORE_SKIP := rnd.c
 
 CC65_TARGET ?= lynx
 CFG     ?= $(SDK_DIR)/cfg/lynx.cfg
@@ -43,8 +52,8 @@ OPT ?= -Oirs -g
 endif
 
 DEFS    := $(if $(filter 1,$(LYNX_NO_LOG)),-DLYNX_NO_LOG) $(if $(filter 1,$(RELEASE)),-DLYNX_RELEASE)
-CFLAGS   = -t $(CC65_TARGET) $(OPT) -I$(SRC_DIR) $(addprefix -I,$(EXTRA_SRC_DIRS)) -I$(SDK_DIR)/include $(DEFS) $(EXTRA_CFLAGS)
-ASFLAGS  = -t $(CC65_TARGET) -g -I$(SRC_DIR) -I$(SDK_DIR)/include $(EXTRA_ASFLAGS)
+CFLAGS   = -t $(CC65_TARGET) $(OPT) -I$(SRC_DIR) $(addprefix -I,$(EXTRA_SRC_DIRS)) -I$(SDK_DIR)/include -I$(CORE_DIR)/include -I$(RC_DIR)/include $(DEFS) $(EXTRA_CFLAGS)
+ASFLAGS  = -t $(CC65_TARGET) -g -I$(SRC_DIR) -I$(SDK_DIR)/include -I$(CORE_DIR)/include -I$(RC_DIR)/include $(EXTRA_ASFLAGS)
 LDFLAGS  = -t $(CC65_TARGET) -C $(CFG) \
            -m $(BUILD)/$(NAME).map -Ln $(BUILD)/$(NAME).lbl -Wl --dbgfile,$(BUILD)/$(NAME).dbg $(EXTRA_LDFLAGS)
 
@@ -54,7 +63,15 @@ X_SRCS   := $(foreach d,$(EXTRA_SRC_DIRS),$(wildcard $(d)/*.c) $(wildcard $(d)/*
 OBJS     := $(patsubst $(SRC_DIR)/%,$(OBJDIR)/%.o,$(SRCS)) $(addprefix $(OBJDIR)/x/,$(addsuffix .o,$(notdir $(X_SRCS)))) $(EXTRA_OBJS)
 vpath %.c $(EXTRA_SRC_DIRS)
 vpath %.s $(EXTRA_SRC_DIRS)
-SDK_OBJS := $(patsubst $(SDK_DIR)/src/%,$(OBJDIR)/sdk/%.o,$(SDK_SRCS))
+CORE_ALL := $(wildcard $(CORE_DIR)/src/*.c) $(wildcard $(CORE_DIR)/src/*.s)
+ifeq ($(CORE_ALL),)
+$(error $(CORE_DIR)/src is empty: the vendored retro-cores subtree is missing)
+endif
+CORE_SRCS := $(filter-out $(addprefix %/,$(CORE_SKIP)),$(CORE_ALL))
+# the core's modules go after the SDK's: a module is linked only when a program calls
+# it, so a game that uses none of them keeps its bytes
+SDK_OBJS := $(patsubst $(SDK_DIR)/src/%,$(OBJDIR)/sdk/%.o,$(SDK_SRCS)) \
+            $(patsubst $(CORE_DIR)/src/%,$(OBJDIR)/core/%.o,$(CORE_SRCS))
 SDK_LIB  := $(BUILD)/lynxsdk.lib
 OUT      := $(BUILD)/$(NAME).lnx
 
@@ -69,7 +86,7 @@ $(shell mkdir -p $(BUILD); if [ "$$(cat $(FLAGS_STAMP) 2>/dev/null)" != '$(FLAGS
 all: $(OUT)
 	@echo "built $(OUT) ($$(wc -c < $(OUT) | tr -d ' ') bytes)"
 
-$(OBJDIR) $(OBJDIR)/sdk $(OBJDIR)/x:
+$(OBJDIR) $(OBJDIR)/sdk $(OBJDIR)/core $(OBJDIR)/x:
 	mkdir -p $@
 
 $(SDK_LIB): $(SDK_OBJS)
@@ -80,7 +97,8 @@ $(OUT): $(OBJS) $(SDK_LIB) $(CFG)
 	cl65 $(LDFLAGS) -o $@ $(OBJS) $(SDK_LIB)
 
 # every object depends on all headers: simple and safe for small projects
-HDRS := $(wildcard $(SRC_DIR)/*.h) $(foreach d,$(EXTRA_SRC_DIRS),$(wildcard $(d)/*.h)) $(wildcard $(SDK_DIR)/include/*.h) $(wildcard $(SDK_DIR)/src/*.h)
+HDRS := $(wildcard $(SRC_DIR)/*.h) $(foreach d,$(EXTRA_SRC_DIRS),$(wildcard $(d)/*.h)) $(wildcard $(SDK_DIR)/include/*.h) $(wildcard $(SDK_DIR)/src/*.h) \
+        $(wildcard $(CORE_DIR)/include/*.h) $(wildcard $(CORE_DIR)/src/*.h) $(wildcard $(RC_DIR)/include/*.h)
 
 $(OBJDIR)/%.c.o: $(SRC_DIR)/%.c $(HDRS) | $(OBJDIR)
 	cl65 $(CFLAGS) -c --listing $(OBJDIR)/$*.lst -o $@ $<
@@ -98,6 +116,12 @@ $(OBJDIR)/sdk/%.c.o: $(SDK_DIR)/src/%.c $(HDRS) | $(OBJDIR)/sdk
 	cl65 $(CFLAGS) -c -o $@ $<
 
 $(OBJDIR)/sdk/%.s.o: $(SDK_DIR)/src/%.s | $(OBJDIR)/sdk
+	ca65 $(ASFLAGS) -o $@ $<
+
+$(OBJDIR)/core/%.c.o: $(CORE_DIR)/src/%.c $(HDRS) | $(OBJDIR)/core
+	cl65 $(CFLAGS) -c -o $@ $<
+
+$(OBJDIR)/core/%.s.o: $(CORE_DIR)/src/%.s | $(OBJDIR)/core
 	ca65 $(ASFLAGS) -o $@ $<
 
 clean:
