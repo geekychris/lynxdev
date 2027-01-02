@@ -8,5 +8,6 @@
 #ifndef RC6502_RND8
 #error lynxrnd.h needs RC6502_RND8: build with sdk/project.mk
 #endif
-#include "rnd.h"
+/* by path: a game's own src/rnd.h (-I src comes first) must not replace the core's */
+#include "../vendor/retro-cores/6502/include/rnd.h"
 #endif
