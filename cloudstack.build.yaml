@@ -1,22 +1,16 @@
-stack: python-library
+# Jenkins pr-check and the SDLC sandbox for retro-cores (Linux, no Docker).
+#
+# Runs: setup builds cc65 from a pinned commit into .ci-tools/cc65
+# (scripts/ci-setup.sh); verify runs `make ci` with RC_REQUIRE_CC65=1:
+#   - 6502/tests with cc (host, FIX16_6502_C and RC6502_C_MUL builds) and the
+#     cc65 asm check (mul.s for 6502/65C02/65SC02, C modules for atari/c64/lynx);
+#   - z80/tests host half with cc (test_core, host vectors).
+# NOT run (each printed as a "NOT RUN:" line): the Z80 vectors on the Z80
+# (needs z88dk, not in CI) and 68k (placeholder, no tests yet).
+stack: c-make
 commands:
-  setup: python3 -m venv .venv && . .venv/bin/activate && pip install -q -e "tools/lynxdev[test]" && git submodule update --init games
-  verify: bash scripts/ci-toolchain.sh && bash scripts/ci-sdk-build.sh && bash scripts/ci-games-build.sh && . .venv/bin/activate && python -m pytest -q -rs tools/lynxdev/tests/unit && bash scripts/ci-emulator-tests.sh
+  setup: bash scripts/ci-setup.sh
+  verify: RC_REQUIRE_CC65=1 make ci
 environment:
-  env: {PIP_DISABLE_PIP_VERSION_CHECK: "1", PIP_NO_CACHE_DIR: "1", LYNX_NATIVE: "1", LYNX_REQUIRE_GAMES: "1"}
-  capabilities: [python-3, cpp-toolchain, git-tools]
-# What runs: pinned cc65 built from source (no Docker), projects/hello, sdktest and
-# debugtest built natively, the games/ submodule (lynx_games) initialised and every
-# game built natively (ci-games-build.sh), then the host-side pytest suite
-# (cpu6502, symbols, sprite, session protocol, debugger/disassembler units, built
-# artifacts, offline doc links).
-# Then the Handy emulator is built headless (LYNXH_NO_SDL=1) and these run against it
-# with the native cc65, each in its own process: test_emulator (raw lynxh protocol,
-# guest built with native cc65), test_remote, test_template, test_debugger
-# (projects/debugtest), test_debugger_ui, test_disasm_roundtrip, test_walkthrough
-# (projects/ and every game: files complete, two subprocess replays with identical
-# checkpoint hashes), test_arcade and test_docs (offline links).
-# LYNX_REQUIRE_GAMES=1: an empty games/ or an unbuilt/walkthrough-less game FAILS.
-# Not run in CI: the Docker toolchain image, the SDL window test (LYNXH_TEST_WINDOW=1
-# to run), the Playwright browser smoke test in test_debugger_ui (skips when
-# Playwright is not installed), network link checks.
+  env: {TZ: UTC}
+  capabilities: [cpp-toolchain, git-tools]
