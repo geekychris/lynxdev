@@ -22,6 +22,8 @@
  *     half-scrolled rows.
  *   - Coordinates are in the machine's screen pixels unless stated; (0, 0) is
  *     the top-left of the visible picture, not of the border.
+ *   - The formats of shape and tile data, and the limits on sprite, shape and
+ *     tile numbers, are the machine's: see its caps header.
  *   - A machine implements these as functions or as macros over its own SDK
  *     (c64_dev: frame_wait, vic_show, spr_set, snd_note). Names here are the
  *     portable spelling.
@@ -29,6 +31,12 @@
 #ifndef RETRO_CAPS_H
 #define RETRO_CAPS_H
 #include <stdint.h>
+
+/* ------------------------------------------------------------ setup */
+
+/* Take over the display (and sound) for the hooks below. Call once, before any
+   other hook. */
+extern void caps_init(void);
 
 /* ------------------------------------------------------------ capabilities */
 
@@ -116,7 +124,9 @@ extern void caps_scroll(uint16_t x, uint16_t y);
 /* The screen as cols x rows cells of tile_w x tile_h pixels. Hardware: the
    video chip's character/name table; fallback: tiles blitted into the frame
    buffer. Tile images are loaded with caps_tile_define. Writes go to the draw
-   buffer (or are queued to the next frame boundary when single-buffered). */
+   buffer (or are queued to the next frame boundary when single-buffered).
+   With CAPS_DOUBLE_BUFFER each buffer has its own map: caps_tile_get reads the
+   draw buffer's, and a lasting change is written in two consecutive frames. */
 extern void caps_tile_define(uint8_t tile, const uint8_t *data);
 extern void caps_tile_put(uint8_t col, uint8_t row, uint8_t tile, uint8_t colour);
 extern uint8_t caps_tile_get(uint8_t col, uint8_t row);
@@ -134,7 +144,8 @@ extern void caps_note(uint8_t ch, uint8_t note, uint8_t vol);
 #define CAPS_FX_NOISE 1
 #define CAPS_FX_BUZZ  2
 extern void caps_sfx(uint8_t ch, uint8_t note, uint8_t timbre, uint8_t vol, uint8_t decay, int8_t sweep);
-/* Once a frame (caps_frame_wait may do it for you): advances effects and music. */
+/* Advances effects and music, at most once per frame however often it is
+   called (caps_frame_wait may call it for you). */
 extern void caps_sound_tick(void);
 
 #endif

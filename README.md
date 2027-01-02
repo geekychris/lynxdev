@@ -42,7 +42,9 @@ without hardware help. A machine adds an accelerated backend like this:
 4. Keep the rule every backend shares: changes to what is on screen land at a frame
    boundary, never mid-frame.
 
-The header is a draft: it is documented now and machines adopt it over time
+The header is a draft: machines adopt it over time. a8dev (`sdk/src/caps.c`,
+ANTIC/GTIA) and lynxdev (`sdk/src/caps.c`, the Suzy blitter) implement every
+hook; a program that calls none of them links none of it
 (c64_dev already has the equivalents in its SDK: `frame_wait`, `vic_show`,
 `gfx_db_flip`, `spr_set`/`spr_update`, `snd_note`/`snd_sfx`).
 
