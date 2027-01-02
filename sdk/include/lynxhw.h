@@ -12,7 +12,7 @@
 #include <lynx.h>
 
 /* major * 10000 + minor * 100 + patch (sdk/README.md: versioning rules) */
-#define LYNX_SDK_VERSION 10200
+#define LYNX_SDK_VERSION 10300
 
 /* cc65 2.18's <lynx.h> (LYNX_NATIVE=1 with an older cc65) lacks some of the
    default palette's names: the same values as newer cc65. */

@@ -57,13 +57,16 @@ What stays in the SDK, and why:
 | `math.c` (`lynxmath.h`) | Suzy's hardware multiply and divide: machine-bound |
 | the rest | Suzy sprites, Mikey timers, audio and palette, the frame timer, input, log, text: machine-bound |
 
-Rendering stays per machine. The core's `include/caps.h` is the capability
-interface each machine implements, with a software fallback for every call; the
-Lynx Suzy blitter (sprites with hardware scaling, `lynxspr.h`) is the Lynx's
-accelerated sprite backend there, and `caps_flip` would swap the buffers Mikey
-scans. lynxdev does not implement caps.h yet.
+Rendering stays per machine. The core's `include/caps.h` is the portable capability interface, and
+lynxdev implements all of it (`sdk/include/lynxcaps.h`, `sdk/src/caps.c`): a tile map and sprites
+composed by Suzy into the TGI driver's two buffers, box collisions and Mikey audio. It is opt-in: a
+program that calls no `caps_*` function links none of it. `projects/capstest` checks every hook.
 
 ## Changelog
+
+- **1.3.0** (additions only): caps.h backend (`lynxcaps.h`: `caps_init`, frame, double buffer,
+  sprites, scroll, tiles, sound). `lynxrnd.h` is now the shared core's `rnd.c` (same API, same
+  bytes) (RETROKIT-47).
 
 - **1.2.0**: cheaper sound: `snd_tone` ~1.3k cycles (was ~6.4k; a sweep was a
   32-bit software divide every frame), `snd_period` on Suzy's divider in asm
