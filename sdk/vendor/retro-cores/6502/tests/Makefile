@@ -4,11 +4,13 @@
 # mul.s is 6502 assembly: host_mul.c gives its documented results in C.
 # A third build, RC6502_C_MUL (with FIX16_6502_C, as a8dev builds the core),
 # takes the multiplies from fixmath.c's C instead of host_mul.c.
+# A fourth program, core_rnd8, is rnd.c with RC6502_RND8 (test_rnd8.c).
 #
 # `make asm` (also run by `make test` when ca65 is on PATH, or CC65_BIN names a
 # directory with ca65/ld65/cc65) assembles mul.s for the 6502, the 65C02 and
 # the Lynx's 65SC02 and checks that the three link to the same bytes, and
-# compiles every core C module for the atari, c64 and lynx targets.
+# compiles every core C module for the atari, c64 and lynx targets (and rnd.c
+# with RC6502_RND8 for the lynx).
 
 CC      ?= cc
 CFLAGS  ?= -O2 -Wall -Wextra -Wno-unused-parameter
@@ -37,10 +39,15 @@ $(OUT)/core_cmul: $(CMUL_SRCS) $(wildcard $(CORE)/include/*.h) $(CORE)/src/fix16
 	@mkdir -p $(OUT)
 	$(CC) $(CFLAGS) $(DEFS) -DFIX16_6502_C -DRC6502_C_MUL -o $@ $(CMUL_SRCS) -lm
 
-test: $(OUT)/core_host $(OUT)/core_6502c $(OUT)/core_cmul
+$(OUT)/core_rnd8: test_rnd8.c $(CORE)/src/rnd.c $(CORE)/include/rnd.h
+	@mkdir -p $(OUT)
+	$(CC) $(CFLAGS) $(DEFS) -DRC6502_RND8 -o $@ test_rnd8.c $(CORE)/src/rnd.c
+
+test: $(OUT)/core_host $(OUT)/core_6502c $(OUT)/core_cmul $(OUT)/core_rnd8
 	$(OUT)/core_host
 	$(OUT)/core_6502c
 	$(OUT)/core_cmul
+	$(OUT)/core_rnd8
 	@if [ -n "$(CC65_BIN)" ] && [ -x "$(CC65_BIN)/ca65" ]; then $(MAKE) --no-print-directory asm; \
 	 else echo "asm: skipped (no ca65 on PATH; set CC65_BIN to a cc65 bin directory)"; fi
 
@@ -61,6 +68,8 @@ asm:
 	  "$(CC65_BIN)/cc65" -t $$t -Oirs -I$(CORE)/include -o $(OUT)/asm/$$t-$$(basename $$f .c).s $$f; \
 	  "$(CC65_BIN)/ca65" -t $$t -o $(OUT)/asm/$$t-$$(basename $$f .c).o $(OUT)/asm/$$t-$$(basename $$f .c).s; \
 	  n=$$((n+1)); done; done; echo "asm: $$n C module builds (atari, c64, lynx) compile and assemble"
+	"$(CC65_BIN)/cc65" -t lynx -Oirs -I$(CORE)/include -DRC6502_RND8 -o $(OUT)/asm/lynx-rnd8.s $(CORE)/src/rnd.c
+	"$(CC65_BIN)/ca65" -t lynx -o $(OUT)/asm/lynx-rnd8.o $(OUT)/asm/lynx-rnd8.s
 
 clean:
 	rm -rf $(OUT)
