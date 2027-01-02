@@ -1,0 +1,16 @@
+# Jenkins pr-check and the SDLC sandbox for retro-cores (Linux, no Docker).
+#
+# Runs: setup builds cc65 from a pinned commit into .ci-tools/cc65
+# (scripts/ci-setup.sh); verify runs `make ci` with RC_REQUIRE_CC65=1:
+#   - 6502/tests with cc (host, FIX16_6502_C and RC6502_C_MUL builds) and the
+#     cc65 asm check (mul.s for 6502/65C02/65SC02, C modules for atari/c64/lynx);
+#   - z80/tests host half with cc (test_core, host vectors).
+# NOT run (each printed as a "NOT RUN:" line): the Z80 vectors on the Z80
+# (needs z88dk, not in CI) and 68k (placeholder, no tests yet).
+stack: c-make
+commands:
+  setup: bash scripts/ci-setup.sh
+  verify: RC_REQUIRE_CC65=1 make ci
+environment:
+  env: {TZ: UTC}
+  capabilities: [cpp-toolchain, git-tools]

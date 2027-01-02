@@ -364,7 +364,7 @@ sdk/                    the SDK: include/, src/, cfg/, project.mk, template/
 sdk/vendor/retro-cores  the shared 6502 core (git subtree of geekychris/retro-cores): fixed point,
                         multiplies, square roots, vectors; its include/caps.h is the capability
                         interface, where the Suzy blitter is the Lynx's accelerated sprite backend
-projects/               the platform's own programs: hello, sdktest, debugtest, coretest
+projects/               the platform's own programs: hello, sdktest, debugtest, coretest, capstest
 games/                  submodule: geekychris/lynx_games, one directory per game
 emulator/               the Handy patches, the lynxh harness, headless + SDL frontends
 tools/lynxdev/          Python: Emulator API, sessions, CLI, arcade, MCP server, DevBench; tests/

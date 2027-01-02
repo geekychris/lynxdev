@@ -35,8 +35,8 @@ endif
 SDK_DIR := $(patsubst %/,%,$(dir $(lastword $(MAKEFILE_LIST))))
 RC_DIR  := $(SDK_DIR)/vendor/retro-cores
 CORE_DIR := $(RC_DIR)/6502
-# rnd.c: the SDK has its own xorshift16 (lynxrnd.h: rnd_state, rnd8, an 8-bit
-# rnd_range), with the same names as the core's: sdk/README.md says why it stays.
+# rnd.c: compiled by the sdk/src/rnd.c shim (with RC6502_RND8: lynxrnd.h's names),
+# so it keeps the place in the library that the SDK's own rnd.c had.
 CORE_SKIP := rnd.c
 
 CC65_TARGET ?= lynx
@@ -51,7 +51,7 @@ else
 OPT ?= -Oirs -g
 endif
 
-DEFS    := $(if $(filter 1,$(LYNX_NO_LOG)),-DLYNX_NO_LOG) $(if $(filter 1,$(RELEASE)),-DLYNX_RELEASE)
+DEFS    := -DRC6502_RND8 $(if $(filter 1,$(LYNX_NO_LOG)),-DLYNX_NO_LOG) $(if $(filter 1,$(RELEASE)),-DLYNX_RELEASE)
 CFLAGS   = -t $(CC65_TARGET) $(OPT) -I$(SRC_DIR) $(addprefix -I,$(EXTRA_SRC_DIRS)) -I$(SDK_DIR)/include -I$(CORE_DIR)/include -I$(RC_DIR)/include $(DEFS) $(EXTRA_CFLAGS)
 ASFLAGS  = -t $(CC65_TARGET) -g -I$(SRC_DIR) -I$(SDK_DIR)/include -I$(CORE_DIR)/include -I$(RC_DIR)/include $(EXTRA_ASFLAGS)
 LDFLAGS  = -t $(CC65_TARGET) -C $(CFG) \
@@ -114,6 +114,11 @@ $(OBJDIR)/x/%.s.o: %.s | $(OBJDIR)/x
 
 $(OBJDIR)/sdk/%.c.o: $(SDK_DIR)/src/%.c $(HDRS) | $(OBJDIR)/sdk
 	cl65 $(CFLAGS) -c -o $@ $<
+
+# the rnd shim: rebuilt when the core's rnd.c changes, and with the core's rnd.h
+# even if a game has a header of that name
+$(OBJDIR)/sdk/rnd.c.o: $(CORE_DIR)/src/rnd.c
+$(OBJDIR)/sdk/rnd.c.o: CFLAGS := -I$(CORE_DIR)/include $(CFLAGS)
 
 $(OBJDIR)/sdk/%.s.o: $(SDK_DIR)/src/%.s | $(OBJDIR)/sdk
 	ca65 $(ASFLAGS) -o $@ $<

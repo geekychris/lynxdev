@@ -5,7 +5,7 @@
  *
  * A machine that builds the core with RC6502_C_MUL (on its compiler command
  * line) gets mulu16/mul16/mulq14/mulq8 in C from fixmath.c instead, leaves out
- * mul.s and its MULTAB segment, and has no mul8 (a8dev does this).
+ * mul.s and its MULTAB segment, and has no mul8.
  */
 #ifndef RC6502_FIXMATH_H
 #define RC6502_FIXMATH_H

@@ -22,7 +22,7 @@ r = subprocess.run([LYNX, "arcade", "--list", "--json", "--all"], capture_output
 check("arcade --list --json runs", r.returncode == 0, r.stderr)
 data = json.loads(r.stdout) if r.returncode == 0 else {"games": []}
 names = {g["name"] for g in data["games"]}
-PLATFORM = {"hello", "sdktest", "debugtest", "coretest"}
+PLATFORM = {"hello", "sdktest", "debugtest", "coretest", "capstest"}
 expected = {p.parent.name for p in (ROOT / "games").glob("*/Makefile")} | PLATFORM
 check("lists every game in games/ and projects/", names == expected, f"{sorted(names)} vs {sorted(expected)}")
 check("every entry has a title and a description", all(g["title"] and g["description"] for g in data["games"]),

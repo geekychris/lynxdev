@@ -119,8 +119,12 @@ Details: docs/mcp.md, docs/emulator-harness.md, emulator/README.md (raw protocol
 - **The shared 6502 core is vendored** (`sdk/vendor/retro-cores/6502`, a git subtree of
   geekychris/retro-cores: fix88, fix16, fixmath + mul.s, isqrt, vec3): change it in retro-cores
   and `git subtree pull` it (sdk/README.md), not in place. It is in `lynxsdk.lib` after the SDK's
-  modules (its `rnd.c` is skipped: the SDK's `lynxrnd.h` keeps its own API); `projects/coretest`
-  checks it on the 65SC02. Adding it changed no game's bytes; keep it that way.
+  modules (`rnd.c` is compiled by the shim `sdk/src/rnd.c`, with `RC6502_RND8`: lynxrnd.h's
+  API); `projects/coretest` checks it on the 65SC02. An SDK change must not move a game's bytes
+  unintentionally.
+- **caps.h** (`sdk/include/lynxcaps.h`, `sdk/src/caps.c`) is the portable interface's backend,
+  opt-in: it owns the display and `caps_sprite_commit` redraws the whole frame (not with
+  `gfx_present`).
 - **Harness log channel**: one char per store to `$FCF0` (`LYNX_LOG_ADDR`), a status
   code to `$FCF1` (`LYNX_SIGNAL_ADDR`; 1 = DONE, 2 = FAIL), defined only in
   sdk/include/lynxlog.h. Unused Suzy space, ignored by a real Lynx. Release builds

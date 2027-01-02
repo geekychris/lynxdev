@@ -1,6 +1,6 @@
 /* fixmath.h: isqrt32. The multiplies are 6502 asm in mul.s, or the C below
    when a machine builds the core with RC6502_C_MUL (no mul.s, no 2 KB MULTAB
-   tables; cc65's own long multiply: a8dev, whose games were tuned with it). */
+   tables; cc65's own long multiply). */
 #include "fixmath.h"
 
 #ifdef RC6502_C_MUL

@@ -22,6 +22,8 @@
  *     half-scrolled rows.
  *   - Coordinates are in the machine's screen pixels unless stated; (0, 0) is
  *     the top-left of the visible picture, not of the border.
+ *   - The formats of shape and tile data, and the limits on sprite, shape and
+ *     tile numbers, are the machine's: see its caps header.
  *   - A machine implements these as functions or as macros over its own SDK
  *     (c64_dev: frame_wait, vic_show, spr_set, snd_note). Names here are the
  *     portable spelling.
@@ -29,6 +31,12 @@
 #ifndef RETRO_CAPS_H
 #define RETRO_CAPS_H
 #include <stdint.h>
+
+/* ------------------------------------------------------------ setup */
+
+/* Take over the display (and sound) for the hooks below. Call once, before any
+   other hook. */
+extern void caps_init(void);
 
 /* ------------------------------------------------------------ capabilities */
 
@@ -74,9 +82,12 @@ extern uint16_t caps_frame_count(void);
 /* Which buffer the game draws into: 0 or 1. Always the one not shown. */
 extern uint8_t caps_draw_buffer(void);
 
-/* Show the buffer just drawn, at the next frame boundary, and return once it
-   is shown (so the other one is free to draw into). Called right after
-   caps_frame_wait() it applies in this blank. Fallback for a single-screen
+/* Show the buffer just drawn, at a frame boundary, and return once it is shown
+   (so the other one is free to draw into). That is the next boundary: called
+   right after a caps_frame_wait() that waited, it may wait one frame more (a
+   machine that can still switch in the current blank may do so). A loop of
+   caps_frame_wait(), draw, caps_flip() runs once a frame when the drawing fits
+   in one. Fallback for a single-screen
    machine: copy the back buffer in the blank, or draw straight to the screen
    and make this a no-op (flags without CAPS_DOUBLE_BUFFER). */
 extern void caps_flip(void);
@@ -96,7 +107,10 @@ extern void caps_sprite_shape(uint8_t shape, const uint8_t *data);
 extern void caps_sprite_set(uint8_t n, uint8_t shape, int16_t x, int16_t y, uint8_t colour);
 extern void caps_sprite_hide(uint8_t n);
 /* Once a frame, after the game has moved everything: hardware writes the
-   queued registers in the blank; software draws the frame's sprites. */
+   queued registers in the blank; software draws the frame's sprites. Portable
+   code calls it before every caps_flip(), with no sprites too: a machine that
+   draws the whole frame here (the Lynx) shows no tile or scroll change
+   without it. */
 extern void caps_sprite_commit(void);
 /* Bit n set: sprite n touched another sprite since the last call (hardware
    collision, or the fallback's bounding-box test). */
@@ -116,7 +130,9 @@ extern void caps_scroll(uint16_t x, uint16_t y);
 /* The screen as cols x rows cells of tile_w x tile_h pixels. Hardware: the
    video chip's character/name table; fallback: tiles blitted into the frame
    buffer. Tile images are loaded with caps_tile_define. Writes go to the draw
-   buffer (or are queued to the next frame boundary when single-buffered). */
+   buffer (or are queued to the next frame boundary when single-buffered).
+   With CAPS_DOUBLE_BUFFER each buffer has its own map: caps_tile_get reads the
+   draw buffer's, and a lasting change is written in two consecutive frames. */
 extern void caps_tile_define(uint8_t tile, const uint8_t *data);
 extern void caps_tile_put(uint8_t col, uint8_t row, uint8_t tile, uint8_t colour);
 extern uint8_t caps_tile_get(uint8_t col, uint8_t row);
@@ -134,7 +150,8 @@ extern void caps_note(uint8_t ch, uint8_t note, uint8_t vol);
 #define CAPS_FX_NOISE 1
 #define CAPS_FX_BUZZ  2
 extern void caps_sfx(uint8_t ch, uint8_t note, uint8_t timbre, uint8_t vol, uint8_t decay, int8_t sweep);
-/* Once a frame (caps_frame_wait may do it for you): advances effects and music. */
+/* Advances effects and music, at most once per frame however often it is
+   called (caps_frame_wait may call it for you). */
 extern void caps_sound_tick(void);
 
 #endif
