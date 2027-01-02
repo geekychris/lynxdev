@@ -82,9 +82,12 @@ extern uint16_t caps_frame_count(void);
 /* Which buffer the game draws into: 0 or 1. Always the one not shown. */
 extern uint8_t caps_draw_buffer(void);
 
-/* Show the buffer just drawn, at the next frame boundary, and return once it
-   is shown (so the other one is free to draw into). Called right after
-   caps_frame_wait() it applies in this blank. Fallback for a single-screen
+/* Show the buffer just drawn, at a frame boundary, and return once it is shown
+   (so the other one is free to draw into). That is the next boundary: called
+   right after a caps_frame_wait() that waited, it may wait one frame more (a
+   machine that can still switch in the current blank may do so). A loop of
+   caps_frame_wait(), draw, caps_flip() runs once a frame when the drawing fits
+   in one. Fallback for a single-screen
    machine: copy the back buffer in the blank, or draw straight to the screen
    and make this a no-op (flags without CAPS_DOUBLE_BUFFER). */
 extern void caps_flip(void);
@@ -104,7 +107,10 @@ extern void caps_sprite_shape(uint8_t shape, const uint8_t *data);
 extern void caps_sprite_set(uint8_t n, uint8_t shape, int16_t x, int16_t y, uint8_t colour);
 extern void caps_sprite_hide(uint8_t n);
 /* Once a frame, after the game has moved everything: hardware writes the
-   queued registers in the blank; software draws the frame's sprites. */
+   queued registers in the blank; software draws the frame's sprites. Portable
+   code calls it before every caps_flip(), with no sprites too: a machine that
+   draws the whole frame here (the Lynx) shows no tile or scroll change
+   without it. */
 extern void caps_sprite_commit(void);
 /* Bit n set: sprite n touched another sprite since the last call (hardware
    collision, or the fallback's bounding-box test). */
