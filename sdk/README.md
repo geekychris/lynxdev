@@ -42,14 +42,18 @@ game can include `fix88.h`, `fix16.h`, `fixmath.h` (`mul8`, `mulu16`, `mul16`,
 `mulq8`, `mulq14`: quarter-square tables, ~30 cycles for 8 x 8; the tables go in
 the `MULTAB` segment, 2 KB, which `cfg/lynx.cfg` and `cfg/lynx-coll.cfg` place
 when a program links them) and `vec3.h`. A program links only what it calls;
-no game does yet, so every game's bytes are unchanged. `projects/coretest`
+no game calls them yet (`rnd.c` they do use). `projects/coretest`
 runs the core on the 65SC02 and checks it against cc65's own arithmetic.
+
+`lynxrnd.h` is the core's `rnd.h` with `-DRC6502_RND8` (project.mk): an exported `rnd_state`
+(Lunar Rider's `gen.s` steps it inline), `rnd8`, an 8-bit `rnd_range` by multiply, a zero seed
+becomes `$ACE1`. `sdk/src/rnd.c` only includes the core's `rnd.c`, so the module keeps its
+place in the library and no game's bytes moved (RETROKIT-47).
 
 What stays in the SDK, and why:
 
 | Module | Why |
 |---|---|
-| `rnd.c` (`lynxrnd.h`) | the same xorshift16 (7, 9, 8) as the core's `rnd.c`, but its own API: `rnd_state` is exported (Lunar Rider's `gen.s` steps it inline), `rnd8`, `rnd_range` takes and returns 8 bits and scales by multiplying, a zero seed becomes `$ACE1`, `rnd_seed` is `__fastcall__`. The core's is a `uint16_t` modulo `rnd_range` with a private state, so games would change (CORE_SKIP in project.mk) |
 | `math.c` (`lynxmath.h`) | Suzy's hardware multiply and divide: machine-bound |
 | the rest | Suzy sprites, Mikey timers, audio and palette, the frame timer, input, log, text: machine-bound |
 

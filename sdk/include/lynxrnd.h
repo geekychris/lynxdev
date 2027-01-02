@@ -1,12 +1,12 @@
 /* lynxrnd.h - a small fast random number generator (16-bit xorshift).
-   Deterministic: seed it from frame_count at a key press for variety. */
+   Deterministic: seed it from frame_count at a key press for variety.
+
+   The shared 6502 core's rnd.h with RC6502_RND8: rnd_state, rnd_seed (0 becomes
+   0xACE1), rnd16, rnd8, and an 8-bit rnd_range (0..n-1). */
 #ifndef LYNXRND_H
 #define LYNXRND_H
-#include <stdint.h>
-extern uint16_t rnd_state;
-void __fastcall__ rnd_seed(uint16_t s);
-uint8_t rnd8(void);
-uint16_t rnd16(void);
-/* 0..n-1 */
-uint8_t __fastcall__ rnd_range(uint8_t n);
+#ifndef RC6502_RND8
+#error lynxrnd.h needs RC6502_RND8: build with sdk/project.mk
+#endif
+#include "rnd.h"
 #endif
