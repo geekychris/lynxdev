@@ -1,7 +1,7 @@
 /*
  * coretest - the shared 6502 core (sdk/vendor/retro-cores/6502, RETROKIT-44)
  * on the Lynx's 65SC02: mul.s (quarter-square multiplies, self-modifying code),
- * fix88, isqrt16/isqrt32, fix16 and vec3, each checked here against cc65's own
+ * fix88, isqrt16/isqrt32, fix16, vec3 and rnd (lynxrnd.h's names), each checked here against cc65's own
  * long arithmetic or an exact property. The core's host tests check the C on
  * the host; this runs the same code, and the assembly, on the CPU.
  *
@@ -14,6 +14,7 @@
 #include "fix16.h"
 #include "fixmath.h"
 #include "vec3.h"
+#include "lynxrnd.h"
 
 static uint16_t s = 0x1234;                 /* a local xorshift16: test inputs */
 static uint16_t next(void)
@@ -100,6 +101,18 @@ int main(void)
         if (r.x < 9822 || r.x > 9838 || r.y != 0 || r.z < -13115 || r.z > -13099) fail("v3_norm");
     }
     lynx_log("coretest: vec3 n=4\n");
+
+    /* random numbers as lynxrnd.h has them (rnd.c with RC6502_RND8): xorshift16
+       from $ACE1 is $D30F, $F1A5, $1734; a zero seed is $ACE1 */
+    rnd_seed(1);
+    rnd_seed(0);
+    if (rnd_state != 0xACE1) fail("rnd_seed 0");
+    if (rnd16() != 0xD30F || rnd_state != 0xD30F) fail("rnd16");
+    if (rnd8() != 0xA5) fail("rnd8");
+    if (rnd_range(10) != 2) fail("rnd_range");
+    rnd_seed(0x1234);
+    if (rnd_state != 0x1234 || rnd_range(0) != 0) fail("rnd_seed");
+    lynx_log("coretest: rnd n=5\n");
 
     lynx_log("coretest: ok\n");
     lynx_done();
