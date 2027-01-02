@@ -143,6 +143,13 @@ int main(void)
     }
     lynx_log("capstest: pace ones=%u frames=%u\n", ones, caps_frame_count() - before);
 
+    /* a flip right after a wait that waited: shown at the next blank */
+    caps_frame_wait();
+    caps_frame_wait();
+    before = caps_frame_count();
+    caps_flip();
+    lynx_log("capstest: flip blanks=%u\n", caps_frame_count() - before);
+
     /* what a full screen of tiles costs (logged, not asserted) */
     caps_tile_fill(0, 0, 32, 16, 1, 0);
     caps_frame_wait();

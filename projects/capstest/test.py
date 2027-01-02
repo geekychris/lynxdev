@@ -66,6 +66,7 @@ with Emulator() as emu:
     expect("capstest: apart=0000\n")
     screen("J", "off screen and hidden", set())
     expect("capstest: pace ones=50 frames=50\n")
+    expect("capstest: flip blanks=1\n")
     expect("capstest: full screen commits=10 ")
     emu.run_until("\n", 5)
 

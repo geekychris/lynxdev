@@ -51,6 +51,19 @@ static uint16_t ticked;
 
 #pragma static-locals (on)
 
+/* frame_count is two bytes that the vertical-blank interrupt changes: read it
+   until two reads agree, so a carry between the bytes cannot tear it */
+static uint16_t frames(void)
+{
+    uint16_t a, b;
+    b = frame_count;
+    do {
+        a = b;
+        b = frame_count;
+    } while (a != b);
+    return a;
+}
+
 void caps_init(void)
 {
     uint8_t i;
@@ -64,7 +77,7 @@ void caps_init(void)
         gfx_clear(0);
     }
     draw = 1;
-    waited = ticked = frame_count;
+    waited = ticked = frames();
     scroll_x = scroll_y = 0;
     hits = 0;
     memset(map, 0, sizeof map);
@@ -86,12 +99,12 @@ const caps_info *caps_query(void) { return &info; }
 
 uint8_t caps_frame_wait(void)
 {
-    uint16_t now = frame_count;
+    uint16_t now = frames();
     uint8_t n;
 
     if (now == waited) {
         frame_wait();
-        now = frame_count;
+        now = frames();
     }
     n = (uint8_t)(now - waited);
     waited = now;
@@ -99,7 +112,7 @@ uint8_t caps_frame_wait(void)
     return n;
 }
 
-uint16_t caps_frame_count(void) { return frame_count; }
+uint16_t caps_frame_count(void) { return frames(); }
 
 uint8_t caps_draw_buffer(void) { return draw; }
 
@@ -314,9 +327,10 @@ void caps_sound_tick(void)
     uint8_t ch, note, level;
     int16_t pitch;
     volatile uint8_t *regs;
+    uint16_t frame = frames();
 
-    if (ticked == frame_count) return;
-    ticked = frame_count;
+    if (ticked == frame) return;
+    ticked = frame;
     for (ch = 0; ch < VOICES; ++ch) {
         if (!fx_on[ch]) continue;
         if (fx_vol[ch] <= fx_decay[ch]) {
